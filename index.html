@@ -1,0 +1,85 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cizre Dolmuş</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+body{margin:0;height:100dvh;display:flex;flex-direction:column;font:16px system-ui;background:#0e2a29;color:#fff}
+header,footer{padding:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+h1{font-size:20px;margin:0;flex:1}#map{flex:1}
+button,select{font:inherit;padding:12px 16px;border:0;border-radius:12px;background:#fff;color:#0e2a29}
+#durum{width:100%;font-size:18px;font-weight:700}
+</style></head><body>
+<header><h1>🚐 Cizre Dolmuş</h1><button id="mod">Şoför ekranı</button></header>
+<div id="map"></div>
+<footer><div id="durum">Yükleniyor…</div>
+<select id="yon"><option>Hastaneye gidiş</option><option>Dönüş: mahalleden</option><option>Dönüş: ana yoldan</option></select>
+<button id="sefer" hidden>Sefere başla</button></footer>
+<script>
+// 1) Firebase ayarlarınızı buraya yapıştırın (bkz. KURULUM.txt)
+const AYAR = { apiKey:"AIzaSyCIp7jAA0yN1D2z2gaVvUeqSLO0e-h0PwA", authDomain:"cizre-a132e.firebaseapp.com", databaseURL:"https://cizre-a132e-default-rtdb.europe-west1.firebasedatabase.app", projectId:"cizre-a132e", appId:"1:926957695857:web:9c6c2979bc8020b520bcd0" };
+
+const $=id=>document.getElementById(id), yaz=t=>$('durum').textContent=t;
+const map=L.map('map').setView([37.33,42.19],14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+let ben, sofor=false, izle=null, araclar={}, isaretler=[], db, uid, kilit, son=0;
+
+const benKoy=p=>{ben=p; if(!ben.m) ben.m=L.circleMarker(p.ll,{radius:9,color:'#d6246e',fillOpacity:1}).addTo(map); else ben.m.setLatLng(p.ll)};
+navigator.geolocation.getCurrentPosition(
+  g=>{const ll=[g.coords.latitude,g.coords.longitude];benKoy({ll});map.setView(ll,15);ciz()},
+  ()=>yaz('Konum alınamadı. Haritaya dokunup yerinizi seçin.'),{enableHighAccuracy:true});
+map.on('click',e=>{if(!sofor){const m=ben&&ben.m;benKoy({ll:[e.latlng.lat,e.latlng.lng],m});ciz()}});
+
+function ciz(){
+  if(sofor) return;
+  isaretler.forEach(m=>m.remove()); isaretler=[];
+  if(!db) return yaz('Kurulum eksik: Firebase ayarlarını ekleyin.');
+  let en=null, say=0;
+  for(const a of Object.values(araclar)){
+    if(Date.now()-a.zaman>60000 || a.yon!==$('yon').selectedIndex) continue;
+    say++;
+    isaretler.push(L.marker([a.lat,a.lng],{icon:L.divIcon({html:'🚐',className:'',iconSize:[28,28]})}).addTo(map));
+    if(ben){const m=map.distance(ben.ll,[a.lat,a.lng]); if(en===null||m<en) en=m;}
+  }
+  // Kaba tahmin: kuş uçuşu x 1,4 yol payı, saatte 15 km
+  yaz(!say?'Bu yönde şu an araç yok.':en===null?say+' araç yolda':`${say} araç · en yakını ${(en/1000).toFixed(1)} km, kabaca ${Math.max(1,Math.round(en*1.4/250))} dk (yönünü haritadan kontrol edin)`);
+}
+
+function durdur(){
+  if(izle!==null) navigator.geolocation.clearWatch(izle);
+  izle=null; if(db&&uid) db.ref('araclar/'+uid).remove();
+  if(kilit) kilit.release(); $('sefer').textContent='Sefere başla';
+}
+$('sefer').onclick=async()=>{
+  if(!db) return yaz('Kurulum eksik.');
+  if(izle!==null){durdur();return yaz('Sefer bitti, konum paylaşılmıyor.')}
+  try{kilit=await navigator.wakeLock.request('screen')}catch(e){}
+  $('sefer').textContent='Seferi bitir'; yaz('GPS bekleniyor…');
+  const ref=db.ref('araclar/'+uid); ref.onDisconnect().remove();
+  izle=navigator.geolocation.watchPosition(g=>{
+    const {latitude:lat,longitude:lng}=g.coords; benKoy({ll:[lat,lng],m:ben&&ben.m});
+    if(Date.now()-son<5000) return; son=Date.now();
+    ref.set({lat,lng,yon:$('yon').selectedIndex,zaman:firebase.database.ServerValue.TIMESTAMP})
+      .then(()=>yaz('Konumunuz paylaşılıyor. Ekranı açık tutun.'))
+      .catch(()=>yaz('Onaylı şoför değilsiniz. Kimliğiniz: '+uid));
+  },()=>yaz('GPS izni gerekli.'),{enableHighAccuracy:true});
+};
+$('mod').onclick=()=>{
+  if(sofor) durdur();
+  sofor=!sofor; $('sefer').hidden=!sofor; $('mod').textContent=sofor?'Yolcu ekranı':'Şoför ekranı';
+  isaretler.forEach(m=>m.remove()); sofor?yaz('Yön seçip sefere başlayın.'):ciz();
+};
+$('yon').onchange=ciz;
+
+if(AYAR.apiKey){
+  firebase.initializeApp(AYAR);
+  firebase.auth().signInAnonymously().then(c=>{
+    uid=c.user.uid; db=firebase.database();
+    db.ref('araclar').on('value',s=>{araclar=s.val()||{};ciz()});
+    setInterval(ciz,10000);
+  }).catch(()=>yaz('Bağlantı kurulamadı.'));
+} else ciz();
+</script></body></html>
