@@ -17,7 +17,7 @@ button,select{font:inherit;padding:12px 16px;border:0;border-radius:12px;backgro
 .kart img{width:72px;height:72px;object-fit:cover;border-radius:50%}
 .kart input,.kart select,.kart button{display:block;width:100%;box-sizing:border-box;margin:4px 0 8px;border:1px solid #9bb;font:inherit;padding:10px;border-radius:8px}
 </style></head><body>
-<header><h1>🚐 Cizre Dolmuş <small>v6</small></h1><button id="liste">Şoförler</button><button id="mod">Şoför ekranı</button></header>
+<header><h1>🚐 Cizre Dolmuş <small>v7</small></h1><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="mod">Şoför girişi</button></header>
 <div id="panel" hidden></div>
 <div id="map"></div>
 <footer><div id="durum">Yükleniyor…</div>
@@ -49,7 +49,7 @@ function kart(p){
   GUN.forEach((g,i)=>el('div',g+': '+hatAdi((p.hafta||[])[i]),d));
 }
 function profilim(){
-  const p=profiller[uid]||{}, k=el('div','',$('panel'));k.className='kart';
+  const p={...basvuru,...profiller[uid]}, k=el('div','',$('panel'));k.className='kart';
   el('b','Profilim (herkes görür)',k);
   const ad=el('input','',k);ad.placeholder='Ad soyad';ad.maxLength=50;ad.value=p.ad||'';
   const plaka=el('input','',k);plaka.placeholder='Plaka';plaka.maxLength=12;plaka.value=p.plaka||'';
@@ -145,14 +145,75 @@ async function yenile(){
 $('yenile').onclick=yenile;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!sofor&&db) yenile()});
 
+let kullanici=null, onayli=false, yoneticiMi=false, basvuru={};
+const ekranDegistir=$('mod').onclick;
+function ac(){$('panel').textContent='';$('panel').hidden=false;$('liste').textContent='Haritaya dön';const k=el('div','',$('panel'));k.className='kart';return k}
+function alan(k,ad,tur){const x=el('input','',k);x.placeholder=ad;x.type=tur||'text';x.maxLength=60;return x}
+const HATA={'auth/email-already-in-use':'Bu e-posta zaten kayıtlı. Giriş yapın.','auth/invalid-email':'E-posta hatalı.','auth/weak-password':'Şifre en az 6 karakter olmalı.','auth/invalid-credential':'E-posta veya şifre yanlış.','auth/operation-not-allowed':'E-posta girişi Firebase’de açılmamış.'};
+const hataYaz=e=>alert(HATA[e.code]||'İşlem yapılamadı: '+(e.code||e.message));
+async function cikis(){durdur();await firebase.auth().signOut();location.reload()}
+
+function girisPaneli(){
+  const k=ac(), auth=firebase.auth();
+  if(kullanici&&!kullanici.isAnonymous){
+    el('b',onayli?'Giriş yaptınız.':'Başvurunuz onay bekliyor.',k);
+    el('div',kullanici.email,k);
+    if(!onayli){
+      const ad=alan(k,'Ad soyad'),plaka=alan(k,'Plaka');ad.value=basvuru.ad||'';plaka.value=basvuru.plaka||'';
+      el('button','Başvuruyu güncelle',k).onclick=()=>basvur(ad.value,plaka.value).then(()=>alert('Gönderildi.')).catch(hataYaz);
+      el('button','Onaylandım mı?',k).onclick=()=>location.reload();
+    }
+    el('button','Çıkış yap',k).onclick=cikis;return;
+  }
+  el('b','Şoför girişi',k);
+  const eposta=alan(k,'E-posta','email'),sifre=alan(k,'Şifre (en az 6 karakter)','password');
+  el('button','Giriş yap',k).onclick=()=>auth.signInWithEmailAndPassword(eposta.value.trim(),sifre.value).then(()=>location.reload()).catch(hataYaz);
+  el('button','Şifremi unuttum',k).onclick=()=>auth.sendPasswordResetEmail(eposta.value.trim()).then(()=>alert('Kayıtlıysa sıfırlama e-postası gönderildi.')).catch(hataYaz);
+  el('b','İlk kez mi? Kayıt olun (üstte e-posta ve şifre yazın)',k);
+  const ad=alan(k,'Ad soyad'),plaka=alan(k,'Plaka');
+  el('button','Kayıt ol',k).onclick=async()=>{
+    if(!ad.value.trim()||!plaka.value.trim()) return alert('Ad soyad ve plaka yazın.');
+    try{const c=await auth.createUserWithEmailAndPassword(eposta.value.trim(),sifre.value);kullanici=c.user;uid=c.user.uid;
+      await basvur(ad.value,plaka.value);alert('Başvurunuz alındı. Onay bekleyin.');location.reload()}catch(e){hataYaz(e)}
+  };
+}
+function basvur(ad,plaka){basvuru={ad:ad.trim(),plaka:plaka.trim(),eposta:kullanici.email};return db.ref('basvurular/'+uid).set(basvuru)}
+
+async function yoneticiPaneli(){
+  const k=ac();el('b','Şoför başvuruları',k);
+  const [bas,onay]=(await Promise.all([db.ref('basvurular').get(),db.ref('soforler').get()])).map(x=>x.val()||{});
+  for(const [id,b] of Object.entries(bas)){
+    const d=el('div','',$('panel'));d.className='kart';
+    el('b',b.ad+' · '+b.plaka,d);el('div',b.eposta,d);el('div',onay[id]?'✅ Onaylı':'⏳ Bekliyor',d);
+    el('button',onay[id]?'Onayı kaldır':'Onayla',d).onclick=async()=>{
+      if(!confirm(b.ad+' için emin misiniz?')) return;
+      try{ if(onay[id]) await db.ref().update({['soforler/'+id]:null,['araclar/'+id]:null,['profiller/'+id]:null});
+           else await db.ref('soforler/'+id).set(true);
+           yoneticiPaneli() }catch(e){hataYaz(e)}
+    };
+  }
+  if(!Object.keys(bas).length) el('p','Başvuru yok.',$('panel'));
+}
+$('mod').onclick=()=>{ if(!db) return yaz(hata||'Bağlanıyor…'); if(onayli){panelKapat();ekranDegistir()} else girisPaneli() };
+$('yonetici').onclick=()=>yoneticiPaneli().catch(hataYaz);
+const hesap=el('button','Çıkış',document.querySelector('header'));hesap.hidden=true;hesap.onclick=cikis;
+
 if(AYAR.apiKey){
   firebase.initializeApp(AYAR);
-  firebase.auth().signInAnonymously().then(c=>{
-    uid=c.user.uid; db=firebase.database();
+  firebase.auth().onAuthStateChanged(async u=>{
+    if(db) return;
+    if(!u) return firebase.auth().signInAnonymously().catch(e=>{hata='Bağlantı kurulamadı: '+e.code;yaz(hata)});
+    kullanici=u;uid=u.uid;db=firebase.database();
     db.ref('.info/serverTimeOffset').on('value',s=>{fark=s.val()||0});
     db.ref('profiller').on('value',s=>{profiller=s.val()||{}});
     db.ref('araclar').on('value',s=>{araclar=s.val()||{};ciz()});
     setInterval(ciz,10000);
-  }).catch(e=>{hata='Bağlantı kurulamadı: '+e.code;yaz(hata)});
+    if(!u.isAnonymous){
+      hesap.hidden=false;
+      const oku=yol=>db.ref(yol+'/'+uid).get().then(s=>s.val()).catch(()=>null);
+      onayli=await oku('soforler')===true; yoneticiMi=await oku('yoneticiler')===true; basvuru=await oku('basvurular')||{};
+      $('yonetici').hidden=!yoneticiMi; $('mod').textContent=onayli?'Şoför ekranı':'Başvurum';
+    }
+  });
 } else {hata='Kurulum eksik: Firebase ayarlarını ekleyin.';ciz()}
 </script></body></html>
