@@ -18,7 +18,7 @@ button,select{font:inherit;padding:12px 16px;border:0;border-radius:12px;backgro
 .kart input,.kart select,.kart button{display:block;width:100%;box-sizing:border-box;margin:4px 0 8px;border:1px solid #9bb;font:inherit;padding:10px;border-radius:8px}
 #akis{max-height:45dvh;overflow:auto;margin:8px 0}#akis div{margin-bottom:8px;overflow-wrap:anywhere}
 </style></head><body>
-<header><h1>🚐 Cizre Dolmuş <small>v10</small></h1><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
+<header><h1>🚐 Cizre Dolmuş <small>v12</small></h1><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
 <div id="panel" hidden></div>
 <div id="map"></div>
 <footer><div id="durum">Yükleniyor…</div>
@@ -32,21 +32,23 @@ button,select{font:inherit;padding:12px 16px;border:0;border-radius:12px;backgro
 const AYAR = { apiKey:"AIzaSyCIp7jAA0yN1D2z2gaVvUeqSLO0e-h0PwA", authDomain:"cizre-a132e.firebaseapp.com", databaseURL:"https://cizre-a132e-default-rtdb.europe-west1.firebasedatabase.app", projectId:"cizre-a132e", appId:"1:926957695857:web:9c6c2979bc8020b520bcd0" };
 
 const $=id=>document.getElementById(id), yaz=t=>$('durum').textContent=t;
-const HATLAR=['Hastane 🔴 Kırmızı kart','Sanayi','Cudi Mah. 🟡 Sarı kart','Yafes Mah. 🔵 Mavi kart','Nur Mah.','Kurtuluş Mah.','Kuştepe Mah. ⚫ Siyah kart'];
-const GUN=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
+let dil='tr'; try{dil=localStorage.getItem('dil')||'tr'}catch(e){}
+const T=(tr,ku)=>dil==='ku'?ku:tr;
+const HATLAR=[T('Hastane 🔴 Kırmızı kart','Nexweşxane 🔴 Karta sor'),'Sanayi',T('Cudi Mah. 🟡 Sarı kart','Taxa Cûdî 🟡 Karta zer'),T('Yafes Mah. 🔵 Mavi kart','Taxa Yafes 🔵 Karta şîn'),T('Nur Mah.','Taxa Nûr'),T('Kurtuluş Mah.','Taxa Kurtuluş'),T('Kuştepe Mah. ⚫ Siyah kart','Taxa Kuştepe ⚫ Karta reş')];
+const GUN=T('Pazartesi,Salı,Çarşamba,Perşembe,Cuma,Cumartesi,Pazar','Duşem,Sêşem,Çarşem,Pêncşem,În,Şemî,Yekşem').split(',');
 const bugun=()=>(new Date().getDay()+6)%7;
 let profiller={};
 HATLAR.forEach((h,n)=>{$('hat').add(new Option(h));$('sofhat').add(new Option(h,n))});
 const el=(tag,yazi,kutu)=>{const e=document.createElement(tag);if(yazi)e.textContent=yazi;if(kutu)kutu.append(e);return e};
 const fotoUygun=f=>typeof f==='string'&&f.startsWith('data:image/jpeg;base64,');
-const hatAdi=i=>HATLAR[i]||'İzinli / yazılmadı';
+const hatAdi=i=>HATLAR[i]||T('İzinli / yazılmadı','Betlane / nehatiye nivîsandin');
 
 function kart(p){
   const k=el('div','',$('panel'));k.className='kart';
   if(fotoUygun(p.foto)) el('img','',k).src=p.foto;
   el('div',p.ad+' · '+p.plaka,k).style.fontWeight=700;
-  el('div','Bugün: '+hatAdi((p.hafta||[])[bugun()]),k);
-  const d=el('details','',k);el('summary','Hafta çizelgesi',d);
+  el('div',T('Bugün: ','Îro: ')+hatAdi((p.hafta||[])[bugun()]),k);
+  const d=el('details','',k);el('summary',T('Hafta çizelgesi','Bernameya heftê'),d);
   GUN.forEach((g,i)=>el('div',g+': '+hatAdi((p.hafta||[])[i]),d));
 }
 function profilim(){
@@ -69,14 +71,14 @@ function profilim(){
 }
 function hatKontrol(){$('sefer').disabled=izle===null&&$('sofhat').value==='-1'}
 $('sofhat').onchange=hatKontrol;
-function panelKapat(){$('panel').hidden=true;$('liste').textContent=sofor?'Profilim':'Şoförler';map.invalidateSize()}
+function panelKapat(){$('panel').hidden=true;$('liste').textContent=sofor?'Profilim':T('Şoförler','Ajokar');map.invalidateSize()}
 $('liste').onclick=()=>{
   if(!$('panel').hidden) return panelKapat();
   if(!db) return yaz(hata||'Bağlanıyor…');
-  $('panel').textContent='';$('panel').hidden=false;$('liste').textContent='Haritaya dön';
+  $('panel').textContent='';$('panel').hidden=false;$('liste').textContent=T('Haritaya dön','Vegere nexşeyê');
   if(sofor) return profilim();
   const hepsi=Object.values(profiller);hepsi.forEach(kart);
-  if(!hepsi.length) el('p','Henüz profil yok.',$('panel'));
+  if(!hepsi.length) el('p',T('Henüz profil yok.','Hîn tu profîl tune.'),$('panel'));
 };
 
 const map=L.map('map').setView([37.33,42.19],14);
@@ -89,55 +91,23 @@ navigator.geolocation.getCurrentPosition(
   ()=>yaz('Konum alınamadı. Haritaya dokunup yerinizi seçin.'),{enableHighAccuracy:true});
 map.on('click',e=>{if(!sofor){const m=ben&&ben.m;benKoy({ll:[e.latlng.lat,e.latlng.lng],m});ciz()}});
 
-let secili=null, rota=null, rotaBilgi=null, istekNo=0, sonIstek=0;
-function rotaSil(){istekNo++; if(rota) rota.remove(); rota=null; rotaBilgi=null}
-async function rotaCiz(id){
-  const a=araclar[id]; if(!a||!ben) return;
-  const bas=[a.lat,a.lng], son=ben.ll, yeniSecim=!rotaBilgi||rotaBilgi.id!==id;
-  // Aynı araç için: 50 m'den az hareket ya da 10 sn dolmadan yeniden sorma
-  if(!yeniSecim && (Date.now()-sonIstek<10000 || (map.distance(bas,rotaBilgi.bas)<50 && map.distance(son,rotaBilgi.son)<50))) return;
-  if(yeniSecim) rotaSil();
-  sonIstek=Date.now(); const no=++istekNo;
-  rotaBilgi={id,bas,son,m:yeniSecim?null:rotaBilgi.m,yol:yeniSecim?null:rotaBilgi.yol};
-  let noktalar=[bas,son], m=null, yol=false;
-  try{
-    const j=await (await fetch(`https://router.project-osrm.org/route/v1/driving/${bas[1]},${bas[0]};${son[1]},${son[0]}?overview=full&geometries=geojson`,{signal:AbortSignal.timeout(8000)})).json();
-    noktalar=j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]); m=j.routes[0].distance; yol=true;
-  }catch(e){}
-  if(no!==istekNo) return;
-  rotaBilgi.m=m; rotaBilgi.yol=yol;
-  if(rota) rota.remove();
-  if(yeniSecim) map.fitBounds(L.latLngBounds(noktalar),{padding:[50,50],maxZoom:16,animate:false});
-  rota=L.polyline(noktalar,{color:'#1565ff',weight:6,opacity:.9,dashArray:yol?null:'2 12'}).addTo(map);
-  const p=rota.getElement();
-  if(yeniSecim && yol && p){
-    const boy=p.getTotalLength();
-    p.animate([{strokeDasharray:boy,strokeDashoffset:boy},{strokeDasharray:boy,strokeDashoffset:0}],{duration:1500,easing:'ease-in-out'});
-  }
-  ciz();
-}
 function ciz(){
-  if(sofor) return rotaSil();
+  if(sofor) return;
   isaretler.forEach(m=>m.remove()); isaretler=[];
   if(!db) return yaz(hata||'Bağlanıyor…');
-  const uygun=Object.entries(araclar).filter(([id,a])=>Date.now()+fark-a.zaman<=60000 && a.yon===$('yon').selectedIndex && a.hat===$('hat').selectedIndex);
-  if(!uygun.length){rotaSil(); secili=null; return yaz('Bu hat ve yönde şu an araç yok.')}
-  const uzak=a=>ben?map.distance(ben.ll,[a.lat,a.lng]):0;
-  uygun.sort((x,y)=>uzak(x[1])-uzak(y[1]));
-  if(!uygun.some(x=>x[0]===secili)) secili=null;
-  const id=secili||uygun[0][0], a=araclar[id], pr=profiller[id];
-  for(const [i,v] of uygun){
-    const boy=i===id?42:28;
-    const isaret=L.marker([v.lat,v.lng],{icon:L.divIcon({html:`<span style="font-size:${boy-6}px">🚐</span>`,className:'',iconSize:[boy,boy]})}).addTo(map);
-    isaret.on('click',()=>{secili=i; rotaSil(); ciz()});
-    isaretler.push(isaret);
+  let en=null, say=0;
+  for(const a of Object.values(araclar)){
+    if(Date.now()+fark-a.zaman>60000 || a.yon!==$('yon').selectedIndex || a.hat!==$('hat').selectedIndex) continue;
+    say++;
+    isaretler.push(L.marker([a.lat,a.lng],{icon:L.divIcon({html:'🚐',className:'',iconSize:[28,28]})}).addTo(map));
+    const pr=Object.entries(araclar).find(x=>x[1]===a), bilgi=pr&&profiller[pr[0]];
+    if(bilgi) isaretler[isaretler.length-1].bindPopup(el('div',bilgi.ad+' · '+bilgi.plaka));
+    if(ben){const m=map.distance(ben.ll,[a.lat,a.lng]); if(en===null||m<en) en=m;}
   }
-  if(!ben) return yaz(uygun.length+' araç yolda. Haritada yerinizi seçin.');
-  const yolVar=rotaBilgi&&rotaBilgi.id===id&&rotaBilgi.yol, m=yolVar?rotaBilgi.m:uzak(a)*1.4;
-  // Kaba tahmin: saatte 15 km
-  yaz(`${uygun.length} araç · ${secili?'seçilen':'en yakın'}${pr?' ('+pr.plaka+')':''}: ${(m/1000).toFixed(1)} km${yolVar?'':' (tahmini)'}, kabaca ${Math.max(1,Math.round(m/250))} dk`);
-  rotaCiz(id);
+  // Kaba tahmin: kuş uçuşu x 1,4 yol payı, saatte 15 km
+  yaz(!say?T('Bu hat ve yönde şu an araç yok.','Niha li ser vê xetê û vî alî tu wesayît tune.'):en===null?say+T(' araç yolda',' wesayît li rê ne'):T(`${say} araç · en yakını ${(en/1000).toFixed(1)} km, kabaca ${Math.max(1,Math.round(en*1.4/250))} dk (yönünü haritadan kontrol edin)`,`${say} wesayît · ya herî nêzîk ${(en/1000).toFixed(1)} km, bi texmînî ${Math.max(1,Math.round(en*1.4/250))} deqe (alî ji nexşeyê kontrol bike)`));
 }
+
 function durdur(){
   if(izle!==null) navigator.geolocation.clearWatch(izle);
   izle=null; clearInterval(nabiz); if(db&&uid) db.ref('araclar/'+uid).remove();
@@ -164,15 +134,15 @@ $('sefer').onclick=async()=>{
 };
 $('mod').onclick=()=>{
   if(sofor) durdur();
-  sofor=!sofor; $('sefer').hidden=!sofor; $('yenile').hidden=sofor; $('saat').hidden=sofor; $('hat').hidden=sofor; $('sofhat').hidden=!sofor; panelKapat(); hatKontrol(); $('mod').textContent=sofor?'Yolcu ekranı':'Şoför ekranı';
-  isaretler.forEach(m=>m.remove()); rotaSil(); sofor?yaz('Hattınızı ve yönü seçip sefere başlayın.'):ciz();
+  sofor=!sofor; $('sefer').hidden=!sofor; $('dil').hidden=$('kayip').hidden=sofor; $('yenile').hidden=sofor; $('saat').hidden=sofor; $('hat').hidden=sofor; $('sofhat').hidden=!sofor; panelKapat(); hatKontrol(); $('mod').textContent=sofor?'Yolcu ekranı':'Şoför ekranı';
+  isaretler.forEach(m=>m.remove()); sofor?yaz('Hattınızı ve yönü seçip sefere başlayın.'):ciz();
 };
 $('yon').onchange=ciz; $('hat').onchange=ciz;
 async function yenile(){
   if(!db) return location.reload();
   try{ db.goOffline(); db.goOnline();
     araclar=(await db.ref('araclar').get()).val()||{}; ciz();
-    $('saat').textContent='Güncellendi: '+new Date().toLocaleTimeString('tr-TR');
+    $('saat').textContent=T('Güncellendi: ','Hat nûkirin: ')+new Date().toLocaleTimeString('tr-TR');
   }catch(e){yaz('Yenilenemedi, interneti kontrol edin.')}
 }
 $('yenile').onclick=yenile;
@@ -180,7 +150,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!sofor&&d
 
 let kullanici=null, onayli=false, yoneticiMi=false, basvuru={};
 const ekranDegistir=$('mod').onclick;
-function ac(){$('panel').textContent='';$('panel').hidden=false;$('liste').textContent='Haritaya dön';const k=el('div','',$('panel'));k.className='kart';return k}
+function ac(){$('panel').textContent='';$('panel').hidden=false;$('liste').textContent=T('Haritaya dön','Vegere nexşeyê');const k=el('div','',$('panel'));k.className='kart';return k}
 function alan(k,ad,tur){const x=el('input','',k);x.placeholder=ad;x.type=tur||'text';x.maxLength=60;return x}
 const HATA={'auth/email-already-in-use':'Bu e-posta zaten kayıtlı. Giriş yapın.','auth/invalid-email':'E-posta hatalı.','auth/weak-password':'Şifre en az 6 karakter olmalı.','auth/invalid-credential':'E-posta veya şifre yanlış.','auth/operation-not-allowed':'E-posta girişi Firebase’de açılmamış.'};
 const hataYaz=e=>alert(HATA[e.code]||'İşlem yapılamadı: '+(e.code||e.message));
@@ -258,6 +228,50 @@ function sohbetPaneli(){
 }
 $('sohbet').onclick=sohbetPaneli;
 
+// Kayıp eşya: bildirimi yalnızca ilgili şoför ve yönetici okur
+function kayipFormu(){
+  const k=ac();el('b',T('Kayıp eşya','Tiştê winda'),k);
+  el('div',T('Hangi araçtaydınız?','Tu li kîjan wesayîtê bûyî?'),k);
+  const sec=el('select','',k);sec.add(new Option(T('Bilmiyorum','Nizanim'),'yonetim'));
+  Object.entries(profiller).forEach(([id,p])=>sec.add(new Option(p.plaka+' · '+p.ad,id)));
+  const metin=alan(k,T('Ne unuttunuz? Ne zaman?','Te çi ji bîr kir? Kengî?'));metin.maxLength=300;
+  const tel=alan(k,T('Telefon numaranız','Hejmara telefona te'),'tel');tel.maxLength=20;
+  el('button',T('Gönder','Bişîne'),k).onclick=()=>{
+    if(!metin.value.trim()||!tel.value.trim()) return alert(T('Eşyayı ve telefonunuzu yazın.','Tişt û hejmara telefona xwe binivîse.'));
+    db.ref('kayiplar/'+sec.value).push({metin:metin.value.trim(),iletisim:tel.value.trim(),zaman:firebase.database.ServerValue.TIMESTAMP})
+      .then(()=>{alert(T('Gönderildi.','Hat şandin.'));panelKapat()})
+      .catch(()=>alert(T('Gönderilemedi.','Nehat şandin.')));
+  };
+}
+let kayiplar={};
+function kayipListesi(){
+  const k=ac();el('b','Kayıp eşya bildirimleri',k);
+  let say=0;
+  for(const [kime,liste] of Object.entries(kayiplar)) for(const [id,x] of Object.entries(liste||{})){
+    say++;const d=el('div','',$('panel'));d.className='kart';
+    const p=profiller[kime];el('b',p?p.plaka+' · '+p.ad:'Araç bilinmiyor',d);
+    el('div',x.metin,d);el('div','Telefon: '+x.iletisim,d);el('div',new Date(x.zaman).toLocaleString('tr-TR'),d);
+    el('button','Teslim edildi, sil',d).onclick=()=>{if(confirm('Silinsin mi?')) db.ref('kayiplar/'+kime+'/'+id).remove().then(()=>{delete kayiplar[kime][id];kayipListesi()}).catch(hataYaz)};
+  }
+  if(!say) el('p','Bildirim yok.',$('panel'));
+  el('button','Ben de eşya kaybı bildireyim',k).onclick=kayipFormu;
+}
+function kayipDinle(){
+  db.ref(yoneticiMi?'kayiplar':'kayiplar/'+uid).on('value',s=>{
+    kayiplar=yoneticiMi?(s.val()||{}):{[uid]:s.val()||{}};
+    const n=Object.values(kayiplar).reduce((t,x)=>t+Object.keys(x||{}).length,0);
+    $('kayip').textContent='🎒'+(n?' '+n:'');
+  });
+}
+$('kayip').onclick=()=>{ if(!db) return yaz(hata||T('Bağlanıyor…','Tê girêdan…')); (onayli||yoneticiMi)?kayipListesi():kayipFormu() };
+
+$('dil').textContent=dil==='ku'?'Türkçe':'Kurdî';
+$('dil').onclick=()=>{try{localStorage.setItem('dil',dil==='ku'?'tr':'ku')}catch(e){}location.reload()};
+$('yenile').textContent='🔄 '+T('Yenile','Nû bike');
+$('liste').textContent=T('Şoförler','Ajokar');
+$('mod').textContent=T('Şoför girişi','Ketina ajokar');
+$('yon').options[0].text=T('Gidiş','Çûn');$('yon').options[1].text=T('Dönüş','Veger');
+
 if(AYAR.apiKey){
   firebase.initializeApp(AYAR);
   firebase.auth().onAuthStateChanged(async u=>{
@@ -272,7 +286,7 @@ if(AYAR.apiKey){
       hesap.hidden=false;
       const oku=yol=>db.ref(yol+'/'+uid).get().then(s=>s.val()).catch(()=>null);
       onayli=await oku('soforler')===true; yoneticiMi=await oku('yoneticiler')===true; basvuru=await oku('basvurular')||{};
-      $('yonetici').hidden=!yoneticiMi;
+      $('yonetici').hidden=!yoneticiMi; if(onayli||yoneticiMi) kayipDinle();
       if(onayli&&basvuru.ad){$('sohbet').hidden=false;
         db.ref('mesajlar').limitToLast(50).on('value',s=>{mesajlar=Object.values(s.val()||{});akisCiz()})} $('mod').textContent=onayli?'Şoför ekranı':'Başvurum';
     }
