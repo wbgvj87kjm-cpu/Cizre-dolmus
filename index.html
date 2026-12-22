@@ -16,8 +16,9 @@ button,select{font:inherit;padding:12px 16px;border:0;border-radius:12px;backgro
 .kart{background:#fff;color:#0e2a29;border-radius:12px;padding:12px;margin-bottom:10px;line-height:1.6}
 .kart img{width:72px;height:72px;object-fit:cover;border-radius:50%}
 .kart input,.kart select,.kart button{display:block;width:100%;box-sizing:border-box;margin:4px 0 8px;border:1px solid #9bb;font:inherit;padding:10px;border-radius:8px}
+#akis{max-height:45dvh;overflow:auto;margin:8px 0}#akis div{margin-bottom:8px;overflow-wrap:anywhere}
 </style></head><body>
-<header><h1>🚐 Cizre Dolmuş <small>v8</small></h1><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="mod">Şoför girişi</button></header>
+<header><h1>🚐 Cizre Dolmuş <small>v9</small></h1><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
 <div id="panel" hidden></div>
 <div id="map"></div>
 <footer><div id="durum">Yükleniyor…</div>
@@ -198,6 +199,33 @@ $('mod').onclick=()=>{ if(!db) return yaz(hata||'Bağlanıyor…'); if(onayli){p
 $('yonetici').onclick=()=>yoneticiPaneli().catch(hataYaz);
 const hesap=el('button','Çıkış',document.querySelector('header'));hesap.hidden=true;hesap.onclick=cikis;
 
+let mesajlar=[];
+// Görünen ad: plakanın sonundaki rakamlar - ad soyad
+const sohbetAdi=m=>((String(m.plaka).match(/(\d+)\D*$/)||[])[1]||m.plaka)+'-'+m.ad;
+function akisCiz(){
+  const a=$('akis'); if(!a) return; a.textContent='';
+  for(const m of mesajlar){
+    const d=el('div','',a);el('b',sohbetAdi(m),d);
+    el('small',' '+new Date(m.zaman).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),d);
+    el('div',m.metin,d);
+  }
+  if(!mesajlar.length) el('div','Henüz mesaj yok.',a);
+  a.scrollTop=a.scrollHeight;
+}
+function sohbetPaneli(){
+  const k=ac();el('b','Şoför sohbeti',k);el('div','Araç sürerken yazmayın.',k);
+  el('div','',k).id='akis';
+  const y=alan(k,'Mesaj yazın');y.maxLength=300;
+  el('button','Gönder',k).onclick=()=>{
+    const metin=y.value.trim(); if(!metin) return;
+    y.value='';
+    db.ref('mesajlar').push({uid,ad:basvuru.ad,plaka:basvuru.plaka,metin,zaman:firebase.database.ServerValue.TIMESTAMP})
+      .catch(e=>{y.value=metin;hataYaz(e)});
+  };
+  akisCiz();
+}
+$('sohbet').onclick=sohbetPaneli;
+
 if(AYAR.apiKey){
   firebase.initializeApp(AYAR);
   firebase.auth().onAuthStateChanged(async u=>{
@@ -212,7 +240,9 @@ if(AYAR.apiKey){
       hesap.hidden=false;
       const oku=yol=>db.ref(yol+'/'+uid).get().then(s=>s.val()).catch(()=>null);
       onayli=await oku('soforler')===true; yoneticiMi=await oku('yoneticiler')===true; basvuru=await oku('basvurular')||{};
-      $('yonetici').hidden=!yoneticiMi; $('mod').textContent=onayli?'Şoför ekranı':'Başvurum';
+      $('yonetici').hidden=!yoneticiMi;
+      if(onayli&&basvuru.ad){$('sohbet').hidden=false;
+        db.ref('mesajlar').limitToLast(50).on('value',s=>{mesajlar=Object.values(s.val()||{});akisCiz()})} $('mod').textContent=onayli?'Şoför ekranı':'Başvurum';
     }
   });
 } else {hata='Kurulum eksik: Firebase ayarlarını ekleyin.';ciz()}
