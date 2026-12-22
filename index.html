@@ -17,8 +17,26 @@ button,select{font:inherit;padding:12px 16px;border:0;border-radius:12px;backgro
 .kart img{width:72px;height:72px;object-fit:cover;border-radius:50%}
 .kart input,.kart select,.kart button{display:block;width:100%;box-sizing:border-box;margin:4px 0 8px;border:1px solid #9bb;font:inherit;padding:10px;border-radius:8px}
 #akis{max-height:45dvh;overflow:auto;margin:8px 0}#akis div{margin-bottom:8px;overflow-wrap:anywhere}
+</style><style>
+body{background:#f2f5fb;color:#14213d}
+header{background:linear-gradient(135deg,#5b2be0,#0d8bd9);color:#fff;border-radius:0 0 22px 22px;padding:14px;gap:8px;box-shadow:0 4px 14px #0003;z-index:1000}
+h1{flex:1 0 100%;font-size:24px}h1 small{opacity:.6;font-size:12px}
+header button{background:#ffffff2b;color:#fff;border:1px solid #fff6;border-radius:99px;padding:9px 14px;font-weight:600}
+#kayip{background:#ff8a1f}#sohbet{background:#14b86a}
+#liste:not([hidden])::before{content:'👥 '}#mod::before{content:'🚐 '}
+footer{background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -4px 16px #0002;padding:14px;z-index:1000}
+#durum{background:#eaf1ff;border-left:6px solid #0d8bd9;border-radius:12px;padding:12px;font-size:17px}
+select{flex:1;min-width:40%;background:#fff;color:#14213d;border:2px solid #5b2be0;font-weight:600}
+#yenile{background:#5b2be0;color:#fff;font-weight:700}#saat{color:#667;align-self:center}
+#sefer{width:100%;background:#14b86a;color:#fff;font-size:20px;font-weight:800;padding:18px}
+#sefer.bitir{background:#e5383b}#sefer:disabled{background:#b9c0cc}
+button:active{transform:scale(.97)}
+.kart{color:#14213d;border-radius:18px;box-shadow:0 3px 12px #0001;border-top:5px solid #5b2be0}
+.kart input,.kart select{background:#f6f8fd;color:#14213d;border:1px solid #c9d2e6;border-radius:12px}
+.kart button{background:#5b2be0;color:#fff;border:0;border-radius:12px;font-weight:700}
+.arac{background:#ffd21f;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #0006;display:flex;align-items:center;justify-content:center;font-size:22px}
 </style></head><body>
-<header><h1>🚐 Cizre Dolmuş <small>v12</small></h1><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
+<header><h1>🚐 Cizre Dolmuş <small>v14</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
 <div id="panel" hidden></div>
 <div id="map"></div>
 <footer><div id="durum">Yükleniyor…</div>
@@ -99,7 +117,7 @@ function ciz(){
   for(const a of Object.values(araclar)){
     if(Date.now()+fark-a.zaman>60000 || a.yon!==$('yon').selectedIndex || a.hat!==$('hat').selectedIndex) continue;
     say++;
-    isaretler.push(L.marker([a.lat,a.lng],{icon:L.divIcon({html:'🚐',className:'',iconSize:[28,28]})}).addTo(map));
+    isaretler.push(L.marker([a.lat,a.lng],{icon:L.divIcon({html:'🚐',className:'arac',iconSize:[40,40]})}).addTo(map));
     const pr=Object.entries(araclar).find(x=>x[1]===a), bilgi=pr&&profiller[pr[0]];
     if(bilgi) isaretler[isaretler.length-1].bindPopup(el('div',bilgi.ad+' · '+bilgi.plaka));
     if(ben){const m=map.distance(ben.ll,[a.lat,a.lng]); if(en===null||m<en) en=m;}
@@ -109,6 +127,7 @@ function ciz(){
 }
 
 function durdur(){
+  if(window.Android) Android.bitir();
   if(izle!==null) navigator.geolocation.clearWatch(izle);
   izle=null; clearInterval(nabiz); if(db&&uid) db.ref('araclar/'+uid).remove();
   if(kilit) kilit.release(); $('sefer').textContent='Sefere başla'; $('sofhat').value='-1'; hatKontrol();
@@ -119,13 +138,14 @@ $('sefer').onclick=async()=>{
   if($('sofhat').value==='-1') return yaz('Önce bugünkü hattınızı seçin.');
   try{kilit=await navigator.wakeLock.request('screen')}catch(e){}
   $('sefer').textContent='Seferi bitir'; yaz('GPS bekleniyor…');
-  const ref=db.ref('araclar/'+uid); ref.onDisconnect().remove();
+  const ref=db.ref('araclar/'+uid); if(!window.Android) ref.onDisconnect().remove();
   izle=navigator.geolocation.watchPosition(g=>{
     const {latitude:lat,longitude:lng}=g.coords; benKoy({ll:[lat,lng],m:ben&&ben.m});
     konum={lat,lng}; if(Date.now()-son<5000) return; gonder();
   },()=>yaz('GPS izni gerekli.'),{enableHighAccuracy:true});
   clearInterval(nabiz); konum=null;
   const gonder=()=>{ if(!konum||izle===null) return; son=Date.now(); const {lat,lng}=konum;
+    if(window.Android){Android.basla(firebase.auth().currentUser.refreshToken,uid,Number($('sofhat').value),$('yon').selectedIndex);return yaz('Konumunuz paylaşılıyor. Ekran kilitlense de devam eder.')}
     ref.set({lat,lng,hat:Number($('sofhat').value),yon:$('yon').selectedIndex,zaman:firebase.database.ServerValue.TIMESTAMP})
       .then(()=>yaz('Konumunuz paylaşılıyor. Ekranı açık tutun.'))
       .catch(()=>yaz('Onaylı şoför değilsiniz. Kimliğiniz: '+uid));
@@ -149,6 +169,7 @@ $('yenile').onclick=yenile;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!sofor&&db) yenile()});
 
 let kullanici=null, onayli=false, yoneticiMi=false, basvuru={};
+new MutationObserver(()=>$('sefer').classList.toggle('bitir',$('sefer').textContent==='Seferi bitir')).observe($('sefer'),{childList:true});
 const ekranDegistir=$('mod').onclick;
 function ac(){$('panel').textContent='';$('panel').hidden=false;$('liste').textContent=T('Haritaya dön','Vegere nexşeyê');const k=el('div','',$('panel'));k.className='kart';return k}
 function alan(k,ad,tur){const x=el('input','',k);x.placeholder=ad;x.type=tur||'text';x.maxLength=60;return x}
@@ -174,7 +195,10 @@ function girisPaneli(){
   el('button','Şifremi unuttum',k).onclick=()=>auth.sendPasswordResetEmail(eposta.value.trim()).then(()=>alert('Kayıtlıysa sıfırlama e-postası gönderildi.')).catch(hataYaz);
   el('b','İlk kez mi? Kayıt olun (üstte e-posta ve şifre yazın)',k);
   const ad=alan(k,'Ad soyad'),plaka=alan(k,'Plaka');
+  const riza=el('input');riza.type='checkbox';riza.style.cssText='display:inline;width:auto';
+  const et=el('label','',k);et.append(riza,' KVKK metnini okudum; ad, plaka, fotoğraf ve sefer konumumun yolculara gösterilmesine açık rıza veriyorum.');
   el('button','Kayıt ol',k).onclick=async()=>{
+    if(!riza.checked) return alert('Kayıt için rıza kutusunu işaretleyin (KVKK düğmesinden okuyabilirsiniz).');
     if(!ad.value.trim()||!plaka.value.trim()) return alert('Ad soyad ve plaka yazın.');
     try{const c=await auth.createUserWithEmailAndPassword(eposta.value.trim(),sifre.value);kullanici=c.user;uid=c.user.uid;
       await basvur(ad.value,plaka.value);alert('Başvurunuz alındı. Onay bekleyin.');location.reload()}catch(e){hataYaz(e)}
@@ -271,6 +295,17 @@ $('yenile').textContent='🔄 '+T('Yenile','Nû bike');
 $('liste').textContent=T('Şoförler','Ajokar');
 $('mod').textContent=T('Şoför girişi','Ketina ajokar');
 $('yon').options[0].text=T('Gidiş','Çûn');$('yon').options[1].text=T('Dönüş','Veger');
+
+const KVKK=[
+['Veri sorumlusu','Bedirhan Nas, Cizre / Şırnak. İletişim: naspc73@gmail.com'],
+['Yolcular','Giriş yapmadan kullanılır. Konumunuz mesafe hesabı için telefonunuzda kalır, sunucumuza kaydedilmez. Kayıp eşya bildirirseniz yazdığınız metin ve telefon numarası ilgili şoföre ve yöneticiye iletilir.'],
+['Şoförler','E-posta, ad soyad, plaka, isteğe bağlı fotoğraf, haftalık çizelge, sohbet mesajları ve yalnızca sefer açıkken konum işlenir. Ad, plaka, fotoğraf, çizelge ve sefer konumu uygulamayı kullanan herkese görünür.'],
+['Amaç ve hukuki sebep','Dolmuş takibi, şoför doğrulaması, iletişim ve kayıp eşya. Hizmetin sunulması ve açık rızanız.'],
+['Aktarım','Veriler Google Firebase altyapısında yurt dışında tutulur. Harita OpenStreetMap, uygulama sayfası GitHub üzerinden yüklenir; bu hizmetler IP adresinizi görür.'],
+['Saklama','Konum, sefer bitince silinir. Diğer bilgiler hesabınız açık olduğu sürece veya silinmesini isteyene kadar saklanır.'],
+['Haklarınız','KVKK 11. madde uyarınca verilerinizi öğrenme, düzeltme ve silme talebinde bulunabilirsiniz. Yukarıdaki e-postaya yazın.']];
+$('kvkk').onclick=()=>{const k=ac();el('b','KVKK Aydınlatma Metni',k);for(const [b,m] of KVKK){el('h4',b,k);el('div',m,k)}};
+if(window.Android) Android.bitir();
 
 if(AYAR.apiKey){
   firebase.initializeApp(AYAR);
