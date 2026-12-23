@@ -37,9 +37,14 @@ button:active{transform:scale(.97)}
 .arac{background:#ffd21f;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #0006;display:flex;align-items:center;justify-content:center;font-size:22px}
 .ben{font-size:34px;line-height:36px;text-align:center}
 .kucuk{display:inline-block!important;width:auto!important;margin-right:8px!important;padding:5px 12px!important;font-size:14px}
+#bildirimKutu{position:fixed;top:76px;left:12px;right:12px;z-index:2000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.bildirim-kutu{pointer-events:auto;background:#14213d;color:#fff;border-left:5px solid #ff8a1f;border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px #0004;font-size:14px;line-height:1.45;display:flex;gap:10px;align-items:flex-start}
+.bildirim-kutu b{display:block;font-size:15px;margin-bottom:2px}
+.bildirim-kutu button{background:#ffffff24;color:#fff;border:1px solid #fff5;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;flex-shrink:0}
 </style></head><body>
-<header><h1>🚐 Cizre Dolmuş <small>v18</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
+<header><h1>🚐 Cizre Dolmuş <small>v20</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
 <div id="panel" hidden></div>
+<div id="bildirimKutu" aria-live="polite"></div>
 <div id="map"></div>
 <footer><div id="durum">Yükleniyor…</div>
 <select id="hat" aria-label="Hat"></select>
@@ -75,7 +80,8 @@ function profilim(){
   el('b','Profilim (herkes görür)',k);
   const ad=el('input','',k);ad.placeholder='Ad soyad';ad.maxLength=50;ad.value=p.ad||'';
   const plaka=el('input','',k);plaka.placeholder='Plaka';plaka.maxLength=12;plaka.value=p.plaka||'';
-  const tel=el('input','',k);tel.type='tel';tel.placeholder='Telefon (kayıp eşya için görünür)';tel.maxLength=17;telOku(uid).then(t=>{if(t&&!tel.value)tel.value=t});
+  const tel=el('input','',k);tel.type='tel';tel.required=true;tel.placeholder='Telefon numarası (Zorunlu - 05xx xxx xx xx)';tel.maxLength=17;
+  if(p.tel) tel.value=p.tel; else telOku(uid).then(t=>{if(t&&!tel.value)tel.value=t});
   const onizleme=el('img','',k);onizleme.hidden=!fotoUygun(p.foto);if(!onizleme.hidden)onizleme.src=p.foto;
   const sec=el('button','📷 Profil fotoğrafı ekle (isteğe bağlı)',k);
   const dosya=el('input','',k);dosya.type='file';dosya.accept='image/*';dosya.hidden=true;dosya.style.display='none';sec.onclick=()=>dosya.click();
@@ -84,10 +90,11 @@ function profilim(){
     c.width=c.height=200;c.getContext('2d').drawImage(im,(im.width-b)/2,(im.height-b)/2,b,b,0,0,200,200);foto=c.toDataURL('image/jpeg',.7);onizleme.src=foto;onizleme.hidden=false;sec.textContent='📷 Seçildi, aşağıdan Kaydet’e basın'}catch(e){alert('Fotoğraf okunamadı.')}};
   const gunler=GUN.map((g,i)=>{el('div',g,k);const x=el('select','',k);x.add(new Option('İzinli / yazılmadı',-1));HATLAR.forEach((h,n)=>x.add(new Option(h,n)));x.value=(p.hafta||[])[i]??-1;return x});
   el('button','Kaydet',k).onclick=async()=>{
-    if(!ad.value.trim()||!plaka.value.trim()||!telUygun(tel.value.trim())) return alert('Ad soyad, plaka ve geçerli telefon yazın.');
+    const temizTel=tel.value.trim();
+    if(!ad.value.trim()||!plaka.value.trim()||!telUygun(temizTel)) return alert('Ad soyad, plaka ve telefon numarası zorunludur (örn: 05xx xxx xx xx).');
     try{
-      await telYaz(uid,tel.value);
-      const v={ad:ad.value.trim(),plaka:plaka.value.trim(),hafta:gunler.map(x=>Number(x.value))};
+      await telYaz(uid,temizTel);
+      const v={ad:ad.value.trim(),plaka:plaka.value.trim(),tel:temizTel,hafta:gunler.map(x=>Number(x.value))};
       if(foto)v.foto=foto;
       await db.ref('profiller/'+uid).set(v);
       profiller[uid]=v;alert('Kaydedildi.');
@@ -217,12 +224,12 @@ function girisPaneli(){
   el('button','Giriş yap',k).onclick=()=>auth.signInWithEmailAndPassword(eposta.value.trim(),sifre.value).then(()=>location.reload()).catch(hataYaz);
   el('button','Şifremi unuttum',k).onclick=()=>auth.sendPasswordResetEmail(eposta.value.trim()).then(()=>alert('Kayıtlıysa sıfırlama e-postası gönderildi.')).catch(hataYaz);
   el('b','İlk kez mi? Kayıt olun (üstte e-posta ve şifre yazın)',k);
-  const ad=alan(k,'Ad soyad'),plaka=alan(k,'Plaka'),tel=alan(k,'Telefon (05xx xxx xx xx)','tel');
+  const ad=alan(k,'Ad soyad'),plaka=alan(k,'Plaka'),tel=alan(k,'Telefon numarası (Zorunlu - 05xx xxx xx xx)','tel');tel.required=true;
   const riza=el('input');riza.type='checkbox';riza.style.cssText='display:inline;width:auto';
   const et=el('label','',k);et.append(riza,' KVKK metnini okudum; ad, plaka, fotoğraf, telefon numarası ve sefer konumumun yolculara gösterilmesine açık rıza veriyorum.');
   el('button','Kayıt ol',k).onclick=async()=>{
     if(!riza.checked) return alert('Kayıt için rıza kutusunu işaretleyin (KVKK düğmesinden okuyabilirsiniz).');
-    if(!ad.value.trim()||!plaka.value.trim()||!telUygun(tel.value.trim())) return alert('Ad soyad, plaka ve geçerli telefon yazın.');
+    if(!ad.value.trim()||!plaka.value.trim()||!telUygun(tel.value.trim())) return alert('Ad soyad, plaka ve telefon numarası zorunludur.');
     try{const c=await auth.createUserWithEmailAndPassword(eposta.value.trim(),sifre.value);kullanici=c.user;uid=c.user.uid;
       await basvur(ad.value,plaka.value);await telYaz(uid,tel.value);alert('Başvurunuz alındı. Onay bekleyin.');location.reload()}catch(e){hataYaz(e)}
   };
@@ -234,7 +241,12 @@ async function yoneticiPaneli(){
   const [bas,onay]=(await Promise.all([db.ref('basvurular').get(),db.ref('soforler').get()])).map(x=>x.val()||{});
   for(const [id,b] of Object.entries(bas)){
     const d=el('div','',$('panel'));d.className='kart';
-    el('b',b.ad+' · '+b.plaka,d);el('div',b.eposta,d);const tk=el('div','',d);telOku(id).then(t=>{tk.textContent='';if(t)telBag(tk,t,'Telefon');else el('div','Telefon girilmemiş',tk)});el('div',onay[id]?'✅ Onaylı':'⏳ Bekliyor',d);
+    el('b',b.ad+' · '+b.plaka,d);el('div',b.eposta,d);
+    const tk=el('div','',d);
+    const profilTel=(profiller[id]||{}).tel;
+    if(profilTel){telBag(tk,profilTel,'Telefon')}
+    else{telOku(id).then(t=>{tk.textContent='';if(t)telBag(tk,t,'Telefon');else el('div','Telefon girilmemiş',tk)})}
+    el('div',onay[id]?'✅ Onaylı':'⏳ Bekliyor',d);
     el('button',onay[id]?'Onayı kaldır':'Onayla',d).onclick=async()=>{
       if(!confirm(b.ad+' için emin misiniz?')) return;
       try{ if(onay[id]) await db.ref().update({['soforler/'+id]:null,['araclar/'+id]:null,['profiller/'+id]:null});
@@ -290,9 +302,27 @@ function kayipFormu(){
   const sec=el('select','',k);sec.add(new Option(T('Bilmiyorum','Nizanim'),'yonetim'));
   Object.entries(profiller).forEach(([id,p])=>sec.add(new Option(p.plaka+' · '+p.ad,id)));
   const ara=el('div','',k);
-  sec.onchange=async()=>{const id=sec.value;ara.textContent='';if(id==='yonetim') return;const t=await telOku(id);if(sec.value===id){ara.textContent='';telBag(ara,t,T('Şoförü ara','Telefonî ajokar bike'))}};
+  const telGoster=async id=>{
+    ara.textContent='';
+    if(id==='yonetim') return;
+    const p=profiller[id]||{};
+    if(p.tel){
+      telBag(ara,p.tel,T('Şoförü ara','Telefonî ajokar bike'));
+      return;
+    }
+    ara.textContent=T('Telefon aranıyor…','Telefon tê lêgerîn…');
+    const t=await telOku(id);
+    if(sec.value!==id) return;
+    ara.textContent='';
+    if(t){
+      telBag(ara,t,T('Şoförü ara','Telefonî ajokar bike'));
+    } else {
+      el('div',T('Bu şoförün telefonu profilinde kayıtlı değil.','Telefonê vî ajokarî di profîlê de nehatiye tomarkirin.'),ara);
+    }
+  };
+  sec.onchange=()=>telGoster(sec.value);
   const metin=alan(k,T('Ne unuttunuz? Ne zaman?','Te çi ji bîr kir? Kengî?'));metin.maxLength=300;
-  const tel=alan(k,T('Telefon numaranız','Hejmara telefona te'),'tel');tel.maxLength=20;
+  const tel=alan(k,T('Telefon numaranız (Zorunlu)','Hejmara telefona te (Pêwîst)'),'tel');tel.required=true;tel.maxLength=20;
   el('button',T('Gönder','Bişîne'),k).onclick=()=>{
     if(!metin.value.trim()||!tel.value.trim()) return alert(T('Eşyayı ve telefonunuzu yazın.','Tişt û hejmara telefona xwe binivîse.'));
     db.ref('kayiplar/'+sec.value).push({metin:metin.value.trim(),iletisim:tel.value.trim(),zaman:firebase.database.ServerValue.TIMESTAMP})
@@ -304,7 +334,7 @@ let kayiplar={};
 const telUygun=t=>/^\+?[0-9 ]{10,17}$/.test(t||'');
 const telOku=id=>db.ref('telefonlar/'+id).get().then(x=>x.val()).catch(()=>null);
 const telYaz=(id,t)=>db.ref('telefonlar/'+id).set(t.trim());
-function telBag(kutu,t,yazi){ if(!telUygun(t)) return; const a=el('a',yazi+': '+t,kutu); a.href='tel:'+t.replace(/ /g,''); a.style.cssText='display:block;font-weight:700;margin:6px 0' }
+function telBag(kutu,t,yazi){ if(!t) return; const temiz=String(t).trim(); const a=el('a',yazi+': '+temiz,kutu); a.href='tel:'+temiz.replace(/[^+0-9]/g,''); a.style.cssText='display:block;font-weight:700;margin:6px 0;color:#0d8bd9' }
 function kayipListesi(){
   const k=ac();el('b','Kayıp eşya bildirimleri',k);
   let say=0;
@@ -317,11 +347,52 @@ function kayipListesi(){
   if(!say) el('p','Bildirim yok.',$('panel'));
   el('button','Ben de eşya kaybı bildireyim',k).onclick=kayipFormu;
 }
+let bilinenKayipId=new Set(), kayipIlkYukleme=true;
+function bildirimKutusuGoster(baslik,icerik,tikla){
+  const kutu=$('bildirimKutu'); if(!kutu) return;
+  const kart=el('div','',kutu); kart.className='bildirim-kutu';
+  const ic=el('div','',kart); ic.style.flex='1';
+  el('b',baslik,ic);
+  el('div',icerik,ic);
+  const acBtn=el('button',T('Aç','Veke'),kart);
+  const kapat=()=>kart.remove();
+  acBtn.onclick=()=>{kapat();if(tikla)tikla()};
+  setTimeout(kapat,12000);
+}
 function kayipDinle(){
-  db.ref(yoneticiMi?'kayiplar':'kayiplar/'+uid).on('value',s=>{
-    kayiplar=yoneticiMi?(s.val()||{}):{[uid]:s.val()||{}};
-    const n=Object.values(kayiplar).reduce((t,x)=>t+Object.keys(x||{}).length,0);
+  const yol=yoneticiMi?'kayiplar':'kayiplar/'+uid;
+  kayipIlkYukleme=true;
+  db.ref(yol).off();
+  db.ref(yol).on('value',s=>{
+    const ham=s.val()||{};
+    kayiplar=yoneticiMi?ham:{[uid]:ham};
+    const guncelId=new Set();
+    const yeniKayitlar=[];
+    for(const [kime,liste] of Object.entries(kayiplar)){
+      for(const [id,x] of Object.entries(liste||{})){
+        const anahtar=kime+'/'+id;
+        guncelId.add(anahtar);
+        if(!kayipIlkYukleme && !bilinenKayipId.has(anahtar)){
+          yeniKayitlar.push({kime,id,x});
+        }
+      }
+    }
+    bilinenKayipId=guncelId;
+    const n=guncelId.size;
     $('kayip').textContent='🎒'+(n?' '+n:'');
+    if(kayipIlkYukleme){
+      kayipIlkYukleme=false;
+      return;
+    }
+    if(onayli && !yoneticiMi && yeniKayitlar.length){
+      const sonKayit=yeniKayitlar[yeniKayitlar.length-1].x||{};
+      const ozet=(sonKayit.metin||'Yeni kayıp eşya bildirimi')+(sonKayit.iletisim?' · Tel: '+sonKayit.iletisim:'');
+      bildirimKutusuGoster(
+        T('🎒 Yeni Kayıp Eşya Bildirimi','🎒 Ragihandina Tiştê Winda'),
+        ozet,
+        ()=>kayipListesi()
+      );
+    }
   });
 }
 $('kayip').onclick=()=>{ if(!db) return yaz(hata||T('Bağlanıyor…','Tê girêdan…')); (onayli||yoneticiMi)?kayipListesi():kayipFormu() };
@@ -335,13 +406,13 @@ $('yon').options[0].text=T('Gidiş','Çûn');$('yon').options[1].text=T('Dönü�
 
 const KVKK=[
 ['Veri sorumlusu','Bedirhan Nas, Cizre / Şırnak. İletişim: bedirhannas678@icloud.com'],
-['Yolcular','Giriş yapmadan kullanılır. Konumunuz mesafe hesabı için telefonunuzda kalır, sunucumuza kaydedilmez. Kayıp eşya bildirirseniz yazdığınız metin ve telefon numarası ilgili şoföre ve yöneticiye iletilir.'],
-['Telefon','Şoförün numarası yöneticiye ve kayıp eşya ekranında o aracı seçen uygulama kullanıcılarına gösterilir.'],
-['Şoförler','E-posta, ad soyad, plaka, isteğe bağlı fotoğraf, haftalık çizelge, sohbet mesajları ve yalnızca sefer açıkken konum işlenir. Ad, plaka, fotoğraf, çizelge ve sefer konumu uygulamayı kullanan herkese görünür.'],
-['Amaç ve hukuki sebep','Dolmuş takibi, şoför doğrulaması, iletişim ve kayıp eşya. Hizmetin sunulması ve açık rızanız.'],
-['Aktarım','Veriler Google Firebase altyapısında yurt dışında tutulur. Harita OpenStreetMap, uygulama sayfası GitHub üzerinden yüklenir; bu hizmetler IP adresinizi görür.'],
-['Saklama','Konum, sefer bitince silinir. Diğer bilgiler hesabınız açık olduğu sürece veya silinmesini isteyene kadar saklanır.'],
-['Haklarınız','KVKK 11. madde uyarınca verilerinizi öğrenme, düzeltme ve silme talebinde bulunabilirsiniz. Yukarıdaki e-postaya yazın.']];
+['Yolcular','Uygulama giriş yapmadan kullanılır. Harita mesafesi hesabı için konumunuz yalnızca kendi telefonunuzda işlenir, sunucuya kaydedilmez. Kayıp eşya bildirimi oluşturduğunuzda yazdığınız eşya açıklaması ve zorunlu iletişim telefon numaranız yalnızca seçtiğiniz ilgili şoföre ve yöneticiye iletilir.'],
+['Şoför Telefon Numarası','Şoförlerin kendi profillerine zorunlu olarak ekledikleri telefon numaraları; yönetici panelinde yöneticiye ve kayıp eşya bildirimi ekranında yalnızca ilgili aracı seçen yolculara gösterilir. Şoförler listesinde doğrudan açık yayınlanmaz.'],
+['Şoförler','Kayıt ve doğrulama kapsamında e-posta adresi, ad soyad, araç plakası, zorunlu telefon numarası, isteğe bağlı profil fotoğrafı, haftalık çalışma çizelgesi, 24 saat süreli şoför içi sohbet mesajları ve yalnızca "Sefere başla" açıkken anlık konum bilgisi işlenir. Ad soyad, plaka, fotoğraf, haftalık çizelge ve aktif sefer konumu yolculara görünür.'],
+['Amaç ve Hukuki Sebep','Cizre şehir içi dolmuş seferlerinin canlı takibi, şoför kimlik/hat doğrulaması, şoför-yolcu iletişimi ve kayıp eşya teslim sürecinin yürütülmesi amaçlarıyla KVKK m. 5/2-c (hizmetin kurulması ve ifası) ve açık rızanıza dayanılarak işlenir.'],
+['Aktarım ve Altyapı','Veriler Google Firebase (Avrupa bölgesi) bulut altyapısında saklanır. Harita katmanı OpenStreetMap, uygulama arayüzü GitHub Pages üzerinden sunulur; bağlantı güvenliği kapsamında IP adresiniz bu teknik sağlayıcılar tarafından işlenebilir.'],
+['Saklama ve İmha','Anlık sefer konumu sefer bitirildiğinde sistemden silinir. Şoför sohbet mesajları 24 saat sonunda otomatik silinir. Kayıp eşya kayıtları teslim edildiğinde silinir. Profil ve hesap verileri hesabınız aktif olduğu sürece veya silme talebinize kadar saklanır.'],
+['KVKK 11. Madde Haklarınız','6698 sayılı KVKK’nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme haklarına sahipsiniz. Taleplerinizi bedirhannas678@icloud.com adresine iletebilirsiniz.']];
 $('kvkk').onclick=()=>{const k=ac();el('b','KVKK Aydınlatma Metni',k);for(const [b,m] of KVKK){el('h4',b,k);el('div',m,k)}};
 if(window.Android) Android.bitir();
 
