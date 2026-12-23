@@ -36,7 +36,7 @@ button:active{transform:scale(.97)}
 .kart button{background:#5b2be0;color:#fff;border:0;border-radius:12px;font-weight:700}
 .arac{background:#ffd21f;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #0006;display:flex;align-items:center;justify-content:center;font-size:22px}
 </style></head><body>
-<header><h1>🚐 Cizre Dolmuş <small>v14</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
+<header><h1>🚐 Cizre Dolmuş <small>v15</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
 <div id="panel" hidden></div>
 <div id="map"></div>
 <footer><div id="durum">Yükleniyor…</div>
@@ -74,11 +74,12 @@ function profilim(){
   el('b','Profilim (herkes görür)',k);
   const ad=el('input','',k);ad.placeholder='Ad soyad';ad.maxLength=50;ad.value=p.ad||'';
   const plaka=el('input','',k);plaka.placeholder='Plaka';plaka.maxLength=12;plaka.value=p.plaka||'';
-  el('div','Fotoğraf (isteğe bağlı)',k);
-  const dosya=el('input','',k);dosya.type='file';dosya.accept='image/*';
+  const onizleme=el('img','',k);onizleme.hidden=!fotoUygun(p.foto);if(!onizleme.hidden)onizleme.src=p.foto;
+  const sec=el('button','📷 Profil fotoğrafı ekle (isteğe bağlı)',k);
+  const dosya=el('input','',k);dosya.type='file';dosya.accept='image/*';dosya.hidden=true;dosya.style.display='none';sec.onclick=()=>dosya.click();
   let foto=p.foto||'';
   dosya.onchange=async()=>{try{const im=await createImageBitmap(dosya.files[0]),c=document.createElement('canvas'),b=Math.min(im.width,im.height);
-    c.width=c.height=200;c.getContext('2d').drawImage(im,(im.width-b)/2,(im.height-b)/2,b,b,0,0,200,200);foto=c.toDataURL('image/jpeg',.7)}catch(e){alert('Fotoğraf okunamadı.')}};
+    c.width=c.height=200;c.getContext('2d').drawImage(im,(im.width-b)/2,(im.height-b)/2,b,b,0,0,200,200);foto=c.toDataURL('image/jpeg',.7);onizleme.src=foto;onizleme.hidden=false;sec.textContent='📷 Seçildi, aşağıdan Kaydet’e basın'}catch(e){alert('Fotoğraf okunamadı.')}};
   const gunler=GUN.map((g,i)=>{el('div',g,k);const x=el('select','',k);x.add(new Option('İzinli / yazılmadı',-1));HATLAR.forEach((h,n)=>x.add(new Option(h,n)));x.value=(p.hafta||[])[i]??-1;return x});
   el('button','Kaydet',k).onclick=()=>{
     if(!ad.value.trim()||!plaka.value.trim()) return alert('Ad soyad ve plaka yazın.');
@@ -89,7 +90,7 @@ function profilim(){
 }
 function hatKontrol(){$('sefer').disabled=izle===null&&$('sofhat').value==='-1'}
 $('sofhat').onchange=hatKontrol;
-function panelKapat(){$('panel').hidden=true;$('liste').textContent=sofor?'Profilim':T('Şoförler','Ajokar');map.invalidateSize()}
+function panelKapat(){$('panel').hidden=true;$('liste').textContent=sofor?'Profilim ve fotoğraf':T('Şoförler','Ajokar');map.invalidateSize()}
 $('liste').onclick=()=>{
   if(!$('panel').hidden) return panelKapat();
   if(!db) return yaz(hata||'Bağlanıyor…');
@@ -297,7 +298,7 @@ $('mod').textContent=T('Şoför girişi','Ketina ajokar');
 $('yon').options[0].text=T('Gidiş','Çûn');$('yon').options[1].text=T('Dönüş','Veger');
 
 const KVKK=[
-['Veri sorumlusu','Bedirhan Nas, Cizre / Şırnak. İletişim: naspc73@gmail.com'],
+['Veri sorumlusu','Bedirhan Nas, Cizre / Şırnak. İletişim: bedirhannas678@icloud.com'],
 ['Yolcular','Giriş yapmadan kullanılır. Konumunuz mesafe hesabı için telefonunuzda kalır, sunucumuza kaydedilmez. Kayıp eşya bildirirseniz yazdığınız metin ve telefon numarası ilgili şoföre ve yöneticiye iletilir.'],
 ['Şoförler','E-posta, ad soyad, plaka, isteğe bağlı fotoğraf, haftalık çizelge, sohbet mesajları ve yalnızca sefer açıkken konum işlenir. Ad, plaka, fotoğraf, çizelge ve sefer konumu uygulamayı kullanan herkese görünür.'],
 ['Amaç ve hukuki sebep','Dolmuş takibi, şoför doğrulaması, iletişim ve kayıp eşya. Hizmetin sunulması ve açık rızanız.'],
