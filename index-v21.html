@@ -1,0 +1,460 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cizre Dolmuş</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+body{margin:0;height:100dvh;display:flex;flex-direction:column;font:16px system-ui;background:#0e2a29;color:#fff}
+header,footer{padding:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+h1{font-size:20px;margin:0;flex:1}#map{flex:1}
+button,select{font:inherit;padding:12px 16px;border:0;border-radius:12px;background:#fff;color:#0e2a29}
+#durum{width:100%;font-size:18px;font-weight:700}
+#panel{flex:1;overflow:auto;padding:12px}
+body:has(#panel:not([hidden])) #map,
+body:has(#panel:not([hidden])) footer{display:none}
+.kart{background:#fff;color:#0e2a29;border-radius:12px;padding:12px;margin-bottom:10px;line-height:1.6}
+.kart img{width:72px;height:72px;object-fit:cover;border-radius:50%}
+.kart input,.kart select,.kart button{display:block;width:100%;box-sizing:border-box;margin:4px 0 8px;border:1px solid #9bb;font:inherit;padding:10px;border-radius:8px}
+#akis{max-height:45dvh;overflow:auto;margin:8px 0}#akis div{margin-bottom:8px;overflow-wrap:anywhere}
+</style><style>
+body{background:#f2f5fb;color:#14213d}
+header{background:linear-gradient(135deg,#5b2be0,#0d8bd9);color:#fff;border-radius:0 0 22px 22px;padding:14px;gap:8px;box-shadow:0 4px 14px #0003;z-index:1000}
+h1{flex:1 0 100%;font-size:24px}h1 small{opacity:.6;font-size:12px}
+header button{background:#ffffff2b;color:#fff;border:1px solid #fff6;border-radius:99px;padding:9px 14px;font-weight:600}
+#kayip{background:#ff8a1f}#sohbet{background:#14b86a}
+#liste:not([hidden])::before{content:'👥 '}#mod::before{content:'🚐 '}
+footer{background:#fff;border-radius:22px 22px 0 0;box-shadow:0 -4px 16px #0002;padding:14px;z-index:1000}
+#durum{background:#eaf1ff;border-left:6px solid #0d8bd9;border-radius:12px;padding:12px;font-size:17px}
+select{flex:1;min-width:40%;background:#fff;color:#14213d;border:2px solid #5b2be0;font-weight:600}
+#yenile{background:#5b2be0;color:#fff;font-weight:700}#saat{color:#667;align-self:center}
+#sefer{width:100%;background:#14b86a;color:#fff;font-size:20px;font-weight:800;padding:18px}
+#sefer.bitir{background:#e5383b}#sefer:disabled{background:#b9c0cc}
+button:active{transform:scale(.97)}
+.kart{color:#14213d;border-radius:18px;box-shadow:0 3px 12px #0001;border-top:5px solid #5b2be0}
+.kart input,.kart select{background:#f6f8fd;color:#14213d;border:1px solid #c9d2e6;border-radius:12px}
+.kart button{background:#5b2be0;color:#fff;border:0;border-radius:12px;font-weight:700}
+.arac{background:#ffd21f;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #0006;display:flex;align-items:center;justify-content:center;font-size:22px}
+.ben{font-size:34px;line-height:36px;text-align:center}
+.kucuk{display:inline-block!important;width:auto!important;margin-right:8px!important;padding:5px 12px!important;font-size:14px}
+#bildirimKutu{position:fixed;top:76px;left:12px;right:12px;z-index:2000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.bildirim-kutu{pointer-events:auto;background:#14213d;color:#fff;border-left:5px solid #ff8a1f;border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px #0004;font-size:14px;line-height:1.45;display:flex;gap:10px;align-items:flex-start}
+.bildirim-kutu b{display:block;font-size:15px;margin-bottom:2px}
+.bildirim-kutu button{background:#ffffff24;color:#fff;border:1px solid #fff5;border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;flex-shrink:0}
+</style></head><body>
+<header><h1>🚐 Cizre Dolmuş <small>v21</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
+<div id="panel" hidden></div>
+<div id="bildirimKutu" aria-live="polite"></div>
+<div id="map"></div>
+<footer><div id="durum">Yükleniyor…</div>
+<select id="hat" aria-label="Hat"></select>
+<select id="sofhat" aria-label="Bugün hangi hattasınız?" hidden><option value="-1">Bugün hangi hattasınız?</option></select>
+<select id="yon" aria-label="Yön"><option>Gidiş</option><option>Dönüş</option></select>
+<button id="yenile">🔄 Yenile</button><small id="saat"></small>
+<button id="sefer" hidden>Sefere başla</button></footer>
+<script>
+const AYAR = { apiKey:"AIzaSyCIp7jAA0yN1D2z2gaVvUeqSLO0e-h0PwA", authDomain:"cizre-a132e.firebaseapp.com", databaseURL:"https://cizre-a132e-default-rtdb.europe-west1.firebasedatabase.app", projectId:"cizre-a132e", appId:"1:926957695857:web:9c6c2979bc8020b520bcd0" };
+
+const $=id=>document.getElementById(id), yaz=t=>$('durum').textContent=t;
+let dil='tr'; try{dil=localStorage.getItem('dil')||'tr'}catch(e){}
+const T=(tr,ku)=>dil==='ku'?ku:tr;
+const HATLAR=[T('Hastane 🔴 Kırmızı kart','Nexweşxane 🔴 Karta sor'),'Sanayi',T('Cudi Mah. 🟡 Sarı kart','Taxa Cûdî 🟡 Karta zer'),T('Yafes Mah. 🔵 Mavi kart','Taxa Yafes 🔵 Karta şîn'),T('Nur Mah.','Taxa Nûr'),T('Kurtuluş Mah.','Taxa Kurtuluş'),T('Kuştepe Mah. ⚫ Siyah kart','Taxa Kuştepe ⚫ Karta reş')];
+const GUN=T('Pazartesi,Salı,Çarşamba,Perşembe,Cuma,Cumartesi,Pazar','Duşem,Sêşem,Çarşem,Pêncşem,În,Şemî,Yekşem').split(',');
+const bugun=()=>(new Date().getDay()+6)%7;
+let profiller={};
+HATLAR.forEach((h,n)=>{$('hat').add(new Option(h,n));$('sofhat').add(new Option(h,n))});
+const el=(tag,yazi,kutu)=>{const e=document.createElement(tag);if(yazi)e.textContent=yazi;if(kutu)kutu.append(e);return e};
+const fotoUygun=f=>typeof f==='string'&&f.startsWith('data:image/jpeg;base64,');
+const hatAdi=i=>HATLAR[i]||T('İzinli / yazılmadı','Betlane / nehatiye nivîsandin');
+
+function kart(p){
+  const k=el('div','',$('panel'));k.className='kart';
+  if(fotoUygun(p.foto)) el('img','',k).src=p.foto;
+  el('div',p.ad+' · '+p.plaka,k).style.fontWeight=700;
+  el('div',T('Bugün: ','Îro: ')+hatAdi((p.hafta||[])[bugun()]),k);
+  const d=el('details','',k);el('summary',T('Hafta çizelgesi','Bernameya heftê'),d);
+  GUN.forEach((g,i)=>el('div',g+': '+hatAdi((p.hafta||[])[i]),d));
+}
+function profilim(){
+  const p={...basvuru,...profiller[uid]}, k=el('div','',$('panel'));k.className='kart';
+  el('b','Profilim (herkes görür)',k);
+  const ad=el('input','',k);ad.placeholder='Ad soyad';ad.maxLength=50;ad.value=p.ad||'';
+  const plaka=el('input','',k);plaka.placeholder='Plaka';plaka.maxLength=12;plaka.value=p.plaka||'';
+  const tel=el('input','',k);tel.type='tel';tel.required=true;tel.placeholder='Telefon numarası (Zorunlu - 05xx xxx xx xx)';tel.maxLength=17;
+  if(p.tel) tel.value=p.tel; else telOku(uid).then(t=>{if(t&&!tel.value)tel.value=t});
+  const onizleme=el('img','',k);onizleme.hidden=!fotoUygun(p.foto);if(!onizleme.hidden)onizleme.src=p.foto;
+  const sec=el('button','📷 Profil fotoğrafı ekle (isteğe bağlı)',k);
+  const dosya=el('input','',k);dosya.type='file';dosya.accept='image/*';dosya.hidden=true;dosya.style.display='none';sec.onclick=()=>dosya.click();
+  let foto=p.foto||'';
+  dosya.onchange=async()=>{try{const im=await createImageBitmap(dosya.files[0]),c=document.createElement('canvas'),b=Math.min(im.width,im.height);
+    c.width=c.height=200;c.getContext('2d').drawImage(im,(im.width-b)/2,(im.height-b)/2,b,b,0,0,200,200);foto=c.toDataURL('image/jpeg',.7);onizleme.src=foto;onizleme.hidden=false;sec.textContent='📷 Seçildi, aşağıdan Kaydet’e basın'}catch(e){alert('Fotoğraf okunamadı.')}};
+  const gunler=GUN.map((g,i)=>{el('div',g,k);const x=el('select','',k);x.add(new Option('İzinli / yazılmadı',-1));HATLAR.forEach((h,n)=>x.add(new Option(h,n)));x.value=(p.hafta||[])[i]??-1;return x});
+  el('button','Kaydet',k).onclick=async()=>{
+    const temizTel=tel.value.trim();
+    if(!ad.value.trim()||!plaka.value.trim()||!telUygun(temizTel)) return alert('Ad soyad, plaka ve telefon numarası zorunludur (örn: 05xx xxx xx xx).');
+    try{
+      await telYaz(uid,temizTel);
+      const v={ad:ad.value.trim(),plaka:plaka.value.trim(),tel:temizTel,hafta:gunler.map(x=>Number(x.value))};
+      if(foto)v.foto=foto;
+      await db.ref('profiller/'+uid).set(v);
+      profiller[uid]=v;alert('Kaydedildi.');
+    }catch(e){alert('Kaydedilemedi. Onaylı şoför olmalısınız. Kimliğiniz: '+uid)}
+  };
+}
+function hatKontrol(){$('sefer').disabled=izle===null&&$('sofhat').value==='-1'}
+$('sofhat').onchange=hatKontrol;
+function panelKapat(){$('panel').hidden=true;$('liste').textContent=sofor?'Profilim ve fotoğraf':T('Şoförler','Ajokar');map.invalidateSize()}
+$('liste').onclick=()=>{
+  if(!$('panel').hidden) return panelKapat();
+  if(!db) return yaz(hata||'Bağlanıyor…');
+  $('panel').textContent='';$('panel').hidden=false;$('liste').textContent=T('Haritaya dön','Vegere nexşeyê');
+  if(sofor) return profilim();
+  const hepsi=Object.values(profiller);hepsi.forEach(kart);
+  if(!hepsi.length) el('p',T('Henüz profil yok.','Hîn tu profîl tune.'),$('panel'));
+};
+
+const map=L.map('map').setView([37.33,42.19],14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+let hata='', konum, nabiz, fark=0, ben, sofor=false, izle=null, araclar={}, isaretler=[], db, uid, kilit, son=0;
+
+let benImi=null, ilkKonum=true;
+const benKoy=p=>{ben=p; if(!benImi) benImi=L.marker(p.ll,{icon:L.divIcon({html:'📍',className:'ben',iconSize:[36,36],iconAnchor:[18,34]}),interactive:false,zIndexOffset:1000}).addTo(map); else benImi.setLatLng(p.ll)};
+navigator.geolocation.watchPosition(
+  g=>{const ll=[g.coords.latitude,g.coords.longitude];benKoy({ll});if(ilkKonum){ilkKonum=false;map.setView(ll,15);ciz()}},
+  ()=>{if(!ben) yaz('Konum alınamadı. Telefonun konumunu açıp izin verin.')},{enableHighAccuracy:true,maximumAge:10000,timeout:15000});
+
+const MAX_GECIKME=120000;
+function ciz(){
+  if(sofor) return;
+  isaretler.forEach(m=>m.remove()); isaretler=[];
+  if(!db) return yaz(hata||'Bağlanıyor…');
+  let en=null, say=0;
+  const secHat=Number($('hat').value), secYon=$('yon').selectedIndex;
+  for(const [id,a] of Object.entries(araclar)){
+    if(!a||typeof a.lat!=='number'||typeof a.lng!=='number') continue;
+    if(typeof a.zaman==='number' && Date.now()+fark-a.zaman>MAX_GECIKME) continue;
+    if(Number(a.yon)!==secYon || Number(a.hat)!==secHat) continue;
+    say++;
+    const marker=L.marker([a.lat,a.lng],{icon:L.divIcon({html:'🚐',className:'arac',iconSize:[40,40]})}).addTo(map);
+    const bilgi=profiller[id];
+    if(bilgi) marker.bindPopup(el('div',bilgi.ad+' · '+bilgi.plaka));
+    isaretler.push(marker);
+    if(ben){const m=map.distance(ben.ll,[a.lat,a.lng]); if(en===null||m<en) en=m;}
+  }
+  yaz(!say?T('Bu hat ve yönde şu an araç yok.','Niha li ser vê xetê û vî alî tu wesayît tune.'):en===null?say+T(' araç yolda',' wesayît li rê ne'):T(`${say} araç · en yakını ${(en/1000).toFixed(1)} km, kabaca ${Math.max(1,Math.round(en*1.4/250))} dk (yönünü haritadan kontrol edin)`,`${say} wesayît · ya herî nêzîk ${(en/1000).toFixed(1)} km, bi texmînî ${Math.max(1,Math.round(en*1.4/250))} deqe (alî ji nexşeyê kontrol bike)`));
+}
+
+function durdur(){
+  if(window.Android) Android.bitir();
+  if(izle!==null) navigator.geolocation.clearWatch(izle);
+  izle=null; clearInterval(nabiz); if(db&&uid) db.ref('araclar/'+uid).remove().catch(()=>{});
+  if(kilit) kilit.release().catch(()=>{}); kilit=null;
+  $('sefer').textContent='Sefere başla'; $('sofhat').value='-1'; hatKontrol();
+}
+$('sefer').onclick=async()=>{
+  if(!db) return yaz(hata||'Bağlanıyor, biraz bekleyin…');
+  if(izle!==null){durdur();return yaz('Sefer bitti, konum paylaşılmıyor.')}
+  const hatSec=Number($('sofhat').value), yonSec=$('yon').selectedIndex;
+  if(hatSec===-1) return yaz('Önce bugünkü hattınızı seçin.');
+  try{if(navigator.wakeLock) kilit=await navigator.wakeLock.request('screen')}catch(e){}
+  $('sefer').textContent='Seferi bitir'; yaz('GPS bekleniyor…');
+  const ref=db.ref('araclar/'+uid);
+  if(!window.Android) ref.onDisconnect().remove().catch(()=>{});
+  const gonder=async()=>{
+    if(!konum||izle===null) return;
+    son=Date.now();
+    const {lat,lng}=konum;
+    if(window.Android){
+      const tok=await firebase.auth().currentUser.getIdToken(false);
+      Android.basla(tok,uid,hatSec,yonSec);
+      return yaz('Konumunuz paylaşılıyor. Ekran kilitlense de devam eder.');
+    }
+    ref.set({lat,lng,hat:hatSec,yon:yonSec,zaman:firebase.database.ServerValue.TIMESTAMP})
+      .then(()=>yaz('Konumunuz paylaşılıyor. Ekranı açık tutun.'))
+      .catch(()=>yaz('Onaylı şoför değilsiniz. Kimliğiniz: '+uid));
+  };
+  izle=navigator.geolocation.watchPosition(g=>{
+    const {latitude:lat,longitude:lng}=g.coords;
+    benKoy({ll:[lat,lng]});
+    konum={lat,lng};
+    if(Date.now()-son>=4000) gonder();
+  },()=>yaz('GPS izni gerekli.'),{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+  clearInterval(nabiz); konum=null;
+  nabiz=setInterval(gonder,10000);
+};
+$('mod').onclick=()=>{
+  if(sofor) durdur();
+  sofor=!sofor; $('sefer').hidden=!sofor; $('dil').hidden=$('kayip').hidden=sofor; $('yenile').hidden=sofor; $('saat').hidden=sofor; $('hat').hidden=sofor; $('sofhat').hidden=!sofor; panelKapat(); hatKontrol(); $('mod').textContent=sofor?'Yolcu ekranı':'Şoför ekranı';
+  isaretler.forEach(m=>m.remove()); isaretler=[]; sofor?yaz('Hattınızı ve yönü seçip sefere başlayın.'):ciz();
+};
+$('yon').onchange=ciz; $('hat').onchange=ciz;
+async function yenile(){
+  if(!db) return location.reload();
+  try{
+    araclar=(await db.ref('araclar').get()).val()||{}; ciz();
+    $('saat').textContent=T('Güncellendi: ','Hat nûkirin: ')+new Date().toLocaleTimeString('tr-TR');
+  }catch(e){yaz('Yenilenemedi, interneti kontrol edin.')}
+}
+$('yenile').onclick=yenile;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!sofor&&db) yenile()});
+
+let kullanici=null, onayli=false, yoneticiMi=false, basvuru={};
+new MutationObserver(()=>$('sefer').classList.toggle('bitir',$('sefer').textContent==='Seferi bitir')).observe($('sefer'),{childList:true});
+const ekranDegistir=$('mod').onclick;
+function ac(){$('panel').textContent='';$('panel').hidden=false;$('liste').textContent=T('Haritaya dön','Vegere nexşeyê');const k=el('div','',$('panel'));k.className='kart';return k}
+function alan(k,ad,tur){const x=el('input','',k);x.placeholder=ad;x.type=tur||'text';x.maxLength=60;return x}
+const HATA={'auth/email-already-in-use':'Bu e-posta zaten kayıtlı. Giriş yapın.','auth/invalid-email':'E-posta hatalı.','auth/weak-password':'Şifre en az 6 karakter olmalı.','auth/invalid-credential':'E-posta veya şifre yanlış.','auth/operation-not-allowed':'E-posta girişi Firebase’de açılmamış.'};
+const hataYaz=e=>alert(HATA[e.code]||'İşlem yapılamadı: '+(e.code||e.message));
+async function cikis(){durdur();await firebase.auth().signOut();location.reload()}
+
+function girisPaneli(){
+  const k=ac(), auth=firebase.auth();
+  if(kullanici&&!kullanici.isAnonymous){
+    el('b',onayli?'Giriş yaptınız.':'Başvurunuz onay bekliyor.',k);
+    el('div',kullanici.email,k);
+    if(!onayli){
+      const ad=alan(k,'Ad soyad'),plaka=alan(k,'Plaka');ad.value=basvuru.ad||'';plaka.value=basvuru.plaka||'';
+      el('button','Başvuruyu güncelle',k).onclick=()=>basvur(ad.value,plaka.value).then(()=>alert('Gönderildi.')).catch(hataYaz);
+      el('button','Onaylandım mı?',k).onclick=()=>location.reload();
+    }
+    el('button','Çıkış yap',k).onclick=cikis;return;
+  }
+  el('b','Şoför girişi',k);
+  const eposta=alan(k,'E-posta','email'),sifre=alan(k,'Şifre (en az 6 karakter)','password');
+  el('button','Giriş yap',k).onclick=()=>auth.signInWithEmailAndPassword(eposta.value.trim(),sifre.value).then(()=>location.reload()).catch(hataYaz);
+  el('button','Şifremi unuttum',k).onclick=()=>auth.sendPasswordResetEmail(eposta.value.trim()).then(()=>alert('Kayıtlıysa sıfırlama e-postası gönderildi.')).catch(hataYaz);
+  el('b','İlk kez mi? Kayıt olun (üstte e-posta ve şifre yazın)',k);
+  const ad=alan(k,'Ad soyad'),plaka=alan(k,'Plaka'),tel=alan(k,'Telefon numarası (Zorunlu - 05xx xxx xx xx)','tel');tel.required=true;
+  const riza=el('input');riza.type='checkbox';riza.style.cssText='display:inline;width:auto';
+  const et=el('label','',k);et.append(riza,' KVKK metnini okudum; ad, plaka, fotoğraf, telefon numarası ve sefer konumumun yolculara gösterilmesine açık rıza veriyorum.');
+  el('button','Kayıt ol',k).onclick=async()=>{
+    if(!riza.checked) return alert('Kayıt için rıza kutusunu işaretleyin (KVKK düğmesinden okuyabilirsiniz).');
+    if(!ad.value.trim()||!plaka.value.trim()||!telUygun(tel.value.trim())) return alert('Ad soyad, plaka ve telefon numarası zorunludur.');
+    try{const c=await auth.createUserWithEmailAndPassword(eposta.value.trim(),sifre.value);kullanici=c.user;uid=c.user.uid;
+      await basvur(ad.value,plaka.value);await telYaz(uid,tel.value);alert('Başvurunuz alındı. Onay bekleyin.');location.reload()}catch(e){hataYaz(e)}
+  };
+}
+function basvur(ad,plaka){basvuru={ad:ad.trim(),plaka:plaka.trim(),eposta:kullanici.email};return db.ref('basvurular/'+uid).set(basvuru)}
+
+async function yoneticiPaneli(){
+  const k=ac();el('b','Şoför başvuruları',k);
+  const [bas,onay]=(await Promise.all([db.ref('basvurular').get(),db.ref('soforler').get()])).map(x=>x.val()||{});
+  for(const [id,b] of Object.entries(bas)){
+    const d=el('div','',$('panel'));d.className='kart';
+    el('b',b.ad+' · '+b.plaka,d);el('div',b.eposta,d);
+    const tk=el('div','',d);
+    const profilTel=(profiller[id]||{}).tel;
+    if(profilTel){telBag(tk,profilTel,'Telefon')}
+    else{telOku(id).then(t=>{tk.textContent='';if(t)telBag(tk,t,'Telefon');else el('div','Telefon girilmemiş',tk)})}
+    el('div',onay[id]?'✅ Onaylı':'⏳ Bekliyor',d);
+    el('button',onay[id]?'Onayı kaldır':'Onayla',d).onclick=async()=>{
+      if(!confirm(b.ad+' için emin misiniz?')) return;
+      try{ if(onay[id]) await db.ref().update({['soforler/'+id]:null,['araclar/'+id]:null,['profiller/'+id]:null});
+           else await db.ref('soforler/'+id).set(true);
+           yoneticiPaneli() }catch(e){hataYaz(e)}
+    };
+  }
+  if(!Object.keys(bas).length) el('p','Başvuru yok.',$('panel'));
+}
+$('mod').onclick=()=>{ if(!db) return yaz(hata||'Bağlanıyor…'); if(onayli){panelKapat();ekranDegistir()} else girisPaneli() };
+$('yonetici').onclick=()=>yoneticiPaneli().catch(hataYaz);
+const hesap=el('button','Çıkış',document.querySelector('header'));hesap.hidden=true;hesap.onclick=cikis;
+
+let mesajlar=[];
+const sohbetAdi=m=>((String(m.plaka).match(/(\d+)\D*$/)||[])[1]||m.plaka)+'-'+m.ad;
+const GUNLUK=24*60*60*1000;
+const eski=m=>Date.now()+fark-m.zaman>=GUNLUK;
+function temizle(){ if(db&&(onayli)) mesajlar.filter(([i,m])=>eski(m)).forEach(([i])=>db.ref('mesajlar/'+i).remove().catch(()=>{})) }
+function akisCiz(){
+  const a=$('akis'); if(!a) return; const altta=a.scrollHeight-a.scrollTop-a.clientHeight<40||!a.scrollTop; a.textContent='';
+  const taze=mesajlar.filter(([i,m])=>!eski(m));
+  for(const [i,m] of taze){
+    const d=el('div','',a);el('b',sohbetAdi(m),d);
+    el('small',' '+new Date(m.zaman).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+(m.duzenlendi?' (düzenlendi)':''),d);
+    el('div',m.metin,d);
+    if(m.uid===uid){const b=el('button','Düzenle',d);b.className='kucuk';b.onclick=()=>{
+      const y=prompt('Mesajı düzenleyin:',m.metin); if(y===null||!y.trim()) return;
+      db.ref('mesajlar/'+i).update({metin:y.trim().slice(0,300),duzenlendi:true}).catch(hataYaz)}}
+    if(m.uid===uid||yoneticiMi){const b=el('button','Sil',d);b.className='kucuk';b.onclick=()=>{
+      if(confirm('Mesaj silinsin mi?')) db.ref('mesajlar/'+i).remove().catch(hataYaz)}}
+  }
+  if(!taze.length) el('div','Henüz mesaj yok.',a);
+  if(altta) a.scrollTop=a.scrollHeight;
+}
+setInterval(()=>{temizle();akisCiz()},60000);
+function sohbetPaneli(){
+  const k=ac();el('b','Şoför sohbeti',k);el('div','Araç sürerken yazmayın. Mesajlar 24 saat sonra silinir.',k);
+  el('div','',k).id='akis';
+  const y=alan(k,'Mesaj yazın');y.maxLength=300;
+  el('button','Gönder',k).onclick=()=>{
+    const metin=y.value.trim(); if(!metin) return;
+    y.value='';
+    db.ref('mesajlar').push({uid,ad:basvuru.ad,plaka:basvuru.plaka,metin,zaman:firebase.database.ServerValue.TIMESTAMP})
+      .catch(e=>{y.value=metin;hataYaz(e)});
+  };
+  akisCiz();
+}
+$('sohbet').onclick=sohbetPaneli;
+
+function kayipFormu(){
+  const k=ac();el('b',T('Kayıp eşya','Tiştê winda'),k);
+  el('div',T('Hangi araçtaydınız?','Tu li kîjan wesayîtê bûyî?'),k);
+  const sec=el('select','',k);sec.add(new Option(T('Bilmiyorum','Nizanim'),'yonetim'));
+  Object.entries(profiller).forEach(([id,p])=>sec.add(new Option(p.plaka+' · '+p.ad,id)));
+  const ara=el('div','',k);
+  const telGoster=async id=>{
+    ara.textContent='';
+    if(id==='yonetim') return;
+    const p=profiller[id]||{};
+    if(p.tel){
+      telBag(ara,p.tel,T('Şoförü ara','Telefonî ajokar bike'));
+      return;
+    }
+    ara.textContent=T('Telefon aranıyor…','Telefon tê lêgerîn…');
+    const t=await telOku(id);
+    if(sec.value!==id) return;
+    ara.textContent='';
+    if(t){
+      telBag(ara,t,T('Şoförü ara','Telefonî ajokar bike'));
+    } else {
+      el('div',T('Bu şoförün telefonu profilinde kayıtlı değil.','Telefonê vî ajokarî di profîlê de nehatiye tomarkirin.'),ara);
+    }
+  };
+  sec.onchange=()=>telGoster(sec.value);
+  const metin=alan(k,T('Ne unuttunuz? Ne zaman?','Te çi ji bîr kir? Kengî?'));metin.maxLength=300;
+  const tel=alan(k,T('Telefon numaranız (Zorunlu)','Hejmara telefona te (Pêwîst)'),'tel');tel.required=true;tel.maxLength=20;
+  el('button',T('Gönder','Bişîne'),k).onclick=()=>{
+    if(!metin.value.trim()||!tel.value.trim()) return alert(T('Eşyayı ve telefonunuzu yazın.','Tişt û hejmara telefona xwe binivîse.'));
+    db.ref('kayiplar/'+sec.value).push({metin:metin.value.trim(),iletisim:tel.value.trim(),zaman:firebase.database.ServerValue.TIMESTAMP})
+      .then(()=>{alert(T('Gönderildi.','Hat şandin.'));panelKapat()})
+      .catch(()=>alert(T('Gönderilemedi.','Nehat şandin.')));
+  };
+}
+let kayiplar={};
+const telUygun=t=>/^\+?[0-9 ]{10,17}$/.test(t||'');
+const telOku=id=>db.ref('telefonlar/'+id).get().then(x=>x.val()).catch(()=>null);
+const telYaz=(id,t)=>db.ref('telefonlar/'+id).set(t.trim());
+function telBag(kutu,t,yazi){ if(!t) return; const temiz=String(t).trim(); const a=el('a',yazi+': '+temiz,kutu); a.href='tel:'+temiz.replace(/[^+0-9]/g,''); a.style.cssText='display:block;font-weight:700;margin:6px 0;color:#0d8bd9' }
+function kayipListesi(){
+  const k=ac();el('b','Kayıp eşya bildirimleri',k);
+  let say=0;
+  for(const [kime,liste] of Object.entries(kayiplar)) for(const [id,x] of Object.entries(liste||{})){
+    say++;const d=el('div','',$('panel'));d.className='kart';
+    const p=profiller[kime];el('b',p?p.plaka+' · '+p.ad:'Araç bilinmiyor',d);
+    el('div',x.metin,d);el('div','Telefon: '+x.iletisim,d);el('div',new Date(x.zaman).toLocaleString('tr-TR'),d);
+    if(yoneticiMi){
+      el('button','Teslim edildi, sil',d).onclick=async()=>{
+        if(!confirm('Silinsin mi?')) return;
+        try{
+          await db.ref('kayiplar/'+kime+'/'+id).remove();
+          if(kayiplar[kime]) delete kayiplar[kime][id];
+          kayipListesi();
+        }catch(e){hataYaz(e)}
+      };
+    }
+  }
+  if(!say) el('p','Bildirim yok.',$('panel'));
+  el('button','Ben de eşya kaybı bildireyim',k).onclick=kayipFormu;
+}
+let bilinenKayipId=new Set(), kayipIlkYukleme=true;
+function bildirimKutusuGoster(baslik,icerik,tikla){
+  const kutu=$('bildirimKutu'); if(!kutu) return;
+  const kart=el('div','',kutu); kart.className='bildirim-kutu';
+  const ic=el('div','',kart); ic.style.flex='1';
+  el('b',baslik,ic);
+  el('div',icerik,ic);
+  const acBtn=el('button',T('Aç','Veke'),kart);
+  const kapat=()=>kart.remove();
+  acBtn.onclick=()=>{kapat();if(tikla)tikla()};
+  setTimeout(kapat,12000);
+}
+function kayipDinle(){
+  const yol=yoneticiMi?'kayiplar':'kayiplar/'+uid;
+  kayipIlkYukleme=true;
+  db.ref(yol).off();
+  db.ref(yol).on('value',s=>{
+    const ham=s.val()||{};
+    kayiplar=yoneticiMi?ham:{[uid]:ham};
+    const guncelId=new Set();
+    const yeniKayitlar=[];
+    for(const [kime,liste] of Object.entries(kayiplar)){
+      for(const [id,x] of Object.entries(liste||{})){
+        const anahtar=kime+'/'+id;
+        guncelId.add(anahtar);
+        if(!kayipIlkYukleme && !bilinenKayipId.has(anahtar)){
+          yeniKayitlar.push({kime,id,x});
+        }
+      }
+    }
+    bilinenKayipId=guncelId;
+    const n=guncelId.size;
+    $('kayip').textContent='🎒'+(n?' '+n:'');
+    if(kayipIlkYukleme){
+      kayipIlkYukleme=false;
+      if(n>0){
+        const ilkGrup=Object.values(kayiplar).find(liste=>liste&&Object.keys(liste).length);
+        const ilkKayit=ilkGrup?Object.values(ilkGrup)[0]:{};
+        const ozet=(ilkKayit.metin||'Bekleyen kayıp eşya bildirimi')+(ilkKayit.iletisim?' · Tel: '+ilkKayit.iletisim:'');
+        bildirimKutusuGoster(
+          T('🎒 Bekleyen Kayıp Eşya ('+n+')','🎒 Tiştê Winda Li Hêviyê ('+n+')'),
+          ozet,
+          ()=>kayipListesi()
+        );
+      }
+      return;
+    }
+    if((onayli||yoneticiMi) && yeniKayitlar.length){
+      const sonKayit=yeniKayitlar[yeniKayitlar.length-1].x||{};
+      const ozet=(sonKayit.metin||'Yeni kayıp eşya bildirimi')+(sonKayit.iletisim?' · Tel: '+sonKayit.iletisim:'');
+      bildirimKutusuGoster(
+        T('🎒 Yeni Kayıp Eşya Bildirimi','🎒 Ragihandina Tiştê Winda'),
+        ozet,
+        ()=>kayipListesi()
+      );
+    }
+  });
+}
+$('kayip').onclick=()=>{ if(!db) return yaz(hata||T('Bağlanıyor…','Tê girêdan…')); (onayli||yoneticiMi)?kayipListesi():kayipFormu() };
+
+$('dil').textContent=dil==='ku'?'Türkçe':'Kurdî';
+$('dil').onclick=()=>{try{localStorage.setItem('dil',dil==='ku'?'tr':'ku')}catch(e){}location.reload()};
+$('yenile').textContent='🔄 '+T('Yenile','Nû bike');
+$('liste').textContent=T('Şoförler','Ajokar');
+$('mod').textContent=T('Şoför girişi','Ketina ajokar');
+$('yon').options[0].text=T('Gidiş','Çûn');$('yon').options[1].text=T('Dönüş','Veger');
+
+const KVKK=[
+['Veri sorumlusu','Bedirhan Nas, Cizre / Şırnak. İletişim: bedirhannas678@icloud.com'],
+['Yolcular','Uygulama giriş yapmadan kullanılır. Harita mesafesi hesabı için konumunuz yalnızca kendi telefonunuzda işlenir, sunucuya kaydedilmez. Kayıp eşya bildirimi oluşturduğunuzda yazdığınız eşya açıklaması ve zorunlu iletişim telefon numaranız yalnızca seçtiğiniz ilgili şoföre ve yöneticiye iletilir.'],
+['Şoför Telefon Numarası','Şoförlerin kendi profillerine zorunlu olarak ekledikleri telefon numaraları; yönetici panelinde yöneticiye ve kayıp eşya bildirimi ekranında yalnızca ilgili aracı seçen yolculara gösterilir. Şoförler listesinde doğrudan açık yayınlanmaz.'],
+['Şoförler','Kayıt ve doğrulama kapsamında e-posta adresi, ad soyad, araç plakası, zorunlu telefon numarası, isteğe bağlı profil fotoğrafı, haftalık çalışma çizelgesi, 24 saat süreli şoför içi sohbet mesajları ve yalnızca "Sefere başla" açıkken anlık konum bilgisi işlenir. Ad soyad, plaka, fotoğraf, haftalık çizelge ve aktif sefer konumu yolculara görünür.'],
+['Amaç ve Hukuki Sebep','Cizre şehir içi dolmuş seferlerinin canlı takibi, şoför kimlik/hat doğrulaması, şoför-yolcu iletişimi ve kayıp eşya teslim sürecinin yürütülmesi amaçlarıyla KVKK m. 5/2-c (hizmetin kurulması ve ifası) ve açık rızanıza dayanılarak işlenir.'],
+['Aktarım ve Altyapı','Veriler Google Firebase (Avrupa bölgesi) bulut altyapısında saklanır. Harita katmanı OpenStreetMap, uygulama arayüzü GitHub Pages üzerinden sunulur; bağlantı güvenliği kapsamında IP adresiniz bu teknik sağlayıcılar tarafından işlenebilir.'],
+['Saklama ve İmha','Anlık sefer konumu sefer bitirildiğinde sistemden silinir. Şoför sohbet mesajları 24 saat sonunda otomatik silinir. Kayıp eşya kayıtları yalnızca yönetici tarafından teslim edildiğinde silinir. Profil ve hesap verileri hesabınız aktif olduğu sürece veya silme talebinize kadar saklanır.'],
+['KVKK 11. Madde Haklarınız','6698 sayılı KVKK’nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme haklarına sahipsiniz. Taleplerinizi bedirhannas678@icloud.com adresine iletebilirsiniz.']];
+$('kvkk').onclick=()=>{const k=ac();el('b','KVKK Aydınlatma Metni',k);for(const [b,m] of KVKK){el('h4',b,k);el('div',m,k)}};
+if(window.Android) Android.bitir();
+
+if(AYAR.apiKey){
+  firebase.initializeApp(AYAR);
+  firebase.auth().onAuthStateChanged(async u=>{
+    if(db) return;
+    if(!u) return firebase.auth().signInAnonymously().catch(e=>{hata='Bağlantı kurulamadı: '+e.code;yaz(hata)});
+    kullanici=u;uid=u.uid;db=firebase.database();
+    db.ref('.info/serverTimeOffset').on('value',s=>{fark=s.val()||0});
+    db.ref('profiller').on('value',s=>{profiller=s.val()||{};ciz()});
+    db.ref('araclar').on('value',s=>{araclar=s.val()||{};ciz()});
+    setInterval(ciz,10000);
+    if(!u.isAnonymous){
+      hesap.hidden=false;
+      const oku=yol=>db.ref(yol+'/'+uid).get().then(s=>s.val()).catch(()=>null);
+      onayli=await oku('soforler')===true; yoneticiMi=await oku('yoneticiler')===true; basvuru=await oku('basvurular')||{};
+      $('yonetici').hidden=!yoneticiMi; if(onayli||yoneticiMi) kayipDinle();
+      if(onayli&&basvuru.ad){$('sohbet').hidden=false;
+        db.ref('mesajlar').limitToLast(50).on('value',s=>{mesajlar=Object.entries(s.val()||{});temizle();akisCiz()})} $('mod').textContent=onayli?'Şoför ekranı':'Başvurum';
+    }
+  });
+} else {hata='Kurulum eksik: Firebase ayarlarını ekleyin.';ciz()}
+</script></body></html>
