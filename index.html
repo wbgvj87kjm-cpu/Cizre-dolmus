@@ -47,7 +47,7 @@ button:active{transform:scale(.97)}
 .kucuk{display:inline-block!important;width:auto!important;margin-right:8px!important;padding:5px 12px!important;font-size:14px}
 .kayip-rozet{background:#ff8a1f!important;border-color:#fff!important;box-shadow:0 2px 10px #ff8a1f66}
 </style></head><body>
-<header><h1>🚐 Cizre Dolmuş <small>v26</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
+<header><h1>🚐 Cizre Dolmuş <small>v28</small></h1><button id="kvkk">KVKK</button><button id="dil"></button><button id="kayip">🎒</button><button id="liste">Şoförler</button><button id="yonetici" hidden>Yönetici</button><button id="sohbet" hidden>💬 Sohbet</button><button id="mod">Şoför girişi</button></header>
 <div id="panel" hidden></div>
 <div id="map"></div>
 <footer><div id="durum">Yükleniyor…</div>
@@ -141,7 +141,7 @@ navigator.geolocation.watchPosition(
 const MAX_GECIKME=120000;
 function ciz(){
   if(sofor) return;
-  isaretler.forEach(m=>m.remove()); isaretler=[];
+  const onceki=isaretler; isaretler=[];
   if(!db) return yaz(hata||T('Bağlanıyor…','Tê girêdan…'));
   let en=null, say=0;
   const secHat=Number($('hat').value);
@@ -151,12 +151,15 @@ function ciz(){
     if(Number(a.hat)!==secHat) continue;
     say++;
     const hatRenk=(HAT_TANIM[Number(a.hat)]||{}).renk||'gri';
-    const marker=L.marker([a.lat,a.lng],{icon:L.divIcon({html:'🚐',className:'arac hat-'+hatRenk,iconSize:[40,40]})}).addTo(map);
+    let marker=onceki.find(m=>m._arac===id&&m._renk===hatRenk);
+    if(marker) marker.setLatLng([a.lat,a.lng]);
+    else { marker=L.marker([a.lat,a.lng],{icon:L.divIcon({html:'🚐',className:'arac hat-'+hatRenk,iconSize:[40,40]})}).addTo(map); marker._arac=id; marker._renk=hatRenk }
     const bilgi=profiller[id];
-    if(bilgi) marker.bindPopup(el('div',bilgi.ad+' · '+bilgi.plaka));
+    if(bilgi&&!marker.getPopup()) marker.bindPopup(el('div',bilgi.ad+' · '+bilgi.plaka));
     isaretler.push(marker);
     if(ben){const m=map.distance(ben.ll,[a.lat,a.lng]); if(en===null||m<en) en=m;}
   }
+  onceki.filter(m=>!isaretler.includes(m)).forEach(m=>m.remove());
   yaz(!say?T('Bu hatta şu an araç yok.','Niha li ser vê xetê tu wesayît tune.'):en===null?say+T(' araç yolda',' wesayît li rê ne'):T(`${say} araç · en yakını ${(en/1000).toFixed(1)} km, kabaca ${Math.max(1,Math.round(en*1.4/250))} dk (geliş yönünü haritadan kontrol edin)`,`${say} wesayît · ya herî nêzîk ${(en/1000).toFixed(1)} km, bi texmînî ${Math.max(1,Math.round(en*1.4/250))} deqe (alîyê hatinê ji nexşeyê kontrol bike)`));
 }
 
@@ -185,8 +188,8 @@ $('sefer').onclick=async()=>{
     const {lat,lng}=konum;
     try{
       if(window.Android){
-        const tok=await firebase.auth().currentUser.getIdToken(false);
-        Android.basla(tok,uid,hatSec);
+        
+        Android.basla(firebase.auth().currentUser.refreshToken,uid,hatSec,0);
         yaz(T('Konumunuz paylaşılıyor. Ekran kilitlense de devam eder.','Cihê we tê parvekirin. Dema ekran kilît bibe jî berdewam dike.'));
       } else {
         await ref.set({lat,lng,hat:hatSec,zaman:firebase.database.ServerValue.TIMESTAMP});
@@ -246,7 +249,7 @@ function girisPaneli(){
     el('b',onayli?T('Giriş yaptınız.','We têketin kir.'):T('Başvurunuz onay bekliyor.','Serlêdana we li benda pejirandinê ye.'),k);
     el('div',kullanici.email,k);
     if(!onayli){
-      const ad=alan(k,T('Ad soyad','Nav û paşnav')),plaka=alan(k,T('Plaka','Plaqe'));ad.value=basvuru.ad||'';plaka.value=basvuru.plaka||'';
+      const ad=alan(k,T('Ad soyad','Nav û paşnav')),plaka=alan(k,T('Plaka','Plaqe'));ad.value=basvuru.ad||'';plaka.value=basvuru.plaka||'';ad.maxLength=50;plaka.maxLength=12;
       el('button',T('Başvuruyu güncelle','Serlêdanê nû bike'),k).onclick=()=>basvur(ad.value,plaka.value).then(()=>alert(T('Gönderildi.','Hat şandin.'))).catch(hataYaz);
       el('button',T('Onaylandım mı?','Ez hatim pejirandin?'),k).onclick=()=>location.reload();
     }
@@ -258,6 +261,7 @@ function girisPaneli(){
   el('button',T('Şifremi unuttum','Min şîfreya xwe ji bîr kir'),k).onclick=()=>auth.sendPasswordResetEmail(eposta.value.trim()).then(()=>alert(T('Kayıtlıysa sıfırlama e-postası gönderildi.','Heke tomarkirî be e-peyama nûkirina şîfreyê hat şandin.'))).catch(hataYaz);
   el('b',T('İlk kez mi? Kayıt olun (üstte e-posta ve şifre yazın)','Cara yekem e? Tomar bibin (li jor e-peyam û şîfre binivîsin)'),k);
   const ad=alan(k,T('Ad soyad','Nav û paşnav')),plaka=alan(k,T('Plaka','Plaqe')),tel=alan(k,T('Telefon numarası (Zorunlu - 05xx xxx xx xx)','Hejmara telefonê (Pêwîst - 05xx xxx xx xx)'),'tel');tel.required=true;
+  ad.maxLength=50;plaka.maxLength=12;tel.maxLength=17;
   const riza=el('input');riza.type='checkbox';riza.style.cssText='display:inline;width:auto';
   const et=el('label','',k);et.append(riza,T(' KVKK metnini okudum; ad, plaka, fotoğraf, telefon numarası ve sefer konumumun yolculara gösterilmesine açık rıza veriyorum.',' Min nivîsa KVKK xwend; ez razî me ku nav, plaqe, wêne, hejmara telefonê û cihê sefera min ji rêwiyan re bên nîşandan.'));
   el('button',T('Kayıt ol','Tomar bibe'),k).onclick=async()=>{
@@ -358,6 +362,7 @@ function kayipFormu(){
   const tel=alan(k,T('Telefon numaranız (Zorunlu)','Hejmara telefona te (Pêwîst)'),'tel');tel.required=true;tel.maxLength=20;
   el('button',T('Gönder','Bişîne'),k).onclick=()=>{
     if(!metin.value.trim()||!tel.value.trim()) return alert(T('Eşyayı ve telefonunuzu yazın.','Tişt û hejmara telefona xwe binivîse.'));
+    if(!telUygun(tel.value.trim())) return alert(T('Telefonu 05xx xxx xx xx şeklinde yazın.','Telefonê wiha binivîse: 05xx xxx xx xx'));
     db.ref('kayiplar/'+sec.value).push({metin:metin.value.trim(),iletisim:tel.value.trim(),zaman:firebase.database.ServerValue.TIMESTAMP})
       .then(()=>{alert(T('Gönderildi.','Hat şandin.'));panelKapat()})
       .catch(()=>alert(T('Gönderilemedi.','Nehat şandin.')));
